@@ -1,0 +1,32 @@
+Zapret GUI — сторонние компоненты
+=================================
+
+1) zapret (winws.exe)
+   Авторы: bol-van, Flowseal
+   Лицензия: MIT
+   Источник: https://github.com/bol-van/zapret
+             https://github.com/Flowseal/zapret-discord-youtube
+   Текст лицензии: licenses/zapret-Flowseal-MIT.txt
+
+2) Стратегии zapret-discord-youtube (.bat в папке strategies)
+   Автор: Flowseal
+   Лицензия: MIT
+   Источник: https://github.com/Flowseal/zapret-discord-youtube
+   Текст лицензии: licenses/zapret-Flowseal-MIT.txt
+
+3) Списки доменов и ipset (папка lists) и фейковые пакеты (папка fakes)
+   Происхождение: репозиторий zapret-discord-youtube
+   Лицензия: MIT (там же)
+
+4) WinDivert (WinDivert.dll, WinDivert64.sys)
+   Автор: Basil (basil00)
+   Лицензия: двойная LGPLv3 / GPLv3
+   Источник: https://github.com/basil00/WinDivert
+   Текст лицензии: licenses/WinDivert.txt
+
+Драйвер WinDivert распространяется как отдельный компонент и не изменялся.
+Если вы распространяете сборку с этими файлами, сохраняйте тексты лицензий
+и ссылку на исходники. Если это неудобно — не включайте WinDivert в архив,
+а попросите пользователя установить оригинальный пакет zapret.
+
+Проект Zapret GUI не связан с авторами перечисленных компонентов.

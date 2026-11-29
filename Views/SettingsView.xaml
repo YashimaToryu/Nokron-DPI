@@ -1,0 +1,44 @@
+<UserControl x:Class="ZapretGUI.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ZapretGUI.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+        <StackPanel Margin="28,24,28,24">
+            <TextBlock Text="Настройки" FontSize="22" FontWeight="Bold"/>
+            <TextBlock Text="Параметры работы приложения" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,18"/>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Поведение" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <CheckBox Content="Запускать при старте Windows" IsChecked="{Binding StartWithWindows}"/>
+                    <CheckBox Content="Сворачивать в трей при закрытии" IsChecked="{Binding MinimizeToTray}"/>
+                    <CheckBox Content="Автопереподключение при обрыве" IsChecked="{Binding AutoReconnect}"/>
+                    <CheckBox Content="Проверять свежесть списков при запуске" IsChecked="{Binding AutoCheckUpdates}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Маскот" FontWeight="SemiBold"/>
+                    <TextBlock Text="В левом нижнем углу — анимированный глаз из переливающегося кода: поток символов внутри контура, бегущий блик, движение зрачка и моргание. Настроек не требует."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Папка стратегий" FontWeight="SemiBold"/>
+                    <TextBlock Text="Откуда берутся .bat-файлы стратегий" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding StrategiesFolder, Mode=OneWay}" IsReadOnly="True" VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="Browse_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

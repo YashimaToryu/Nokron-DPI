@@ -1,0 +1,37 @@
+# Сборка
+bin/
+obj/
+publish/
+publish-single/
+dist/
+payload-src/
+payload.zip
+dist-src/
+
+# Бинарники zapret и WinDivert — не храним в git (лицензии + размер).
+# Скачать: tools/fetch-deps.ps1
+winws.exe
+cygwin1.dll
+WinDivert.dll
+WinDivert64.sys
+strategies/*.bat
+!strategies/README.md
+lists/*.txt
+!lists/README.md
+fakes/*.bin
+
+# Резервные копии старого zapret (личное)
+backup/
+
+# Личные настройки и логи
+settings.json
+fakes.json
+*.log
+*.pdb
+hosts.backup_*
+
+# VS / Rider
+.vs/
+.idea/
+*.user
+*.suo
