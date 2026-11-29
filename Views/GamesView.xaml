@@ -1,0 +1,112 @@
+<UserControl x:Class="ZapretGUI.Views.GamesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ZapretGUI.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+        <StackPanel Margin="28,22,28,22">
+            <Grid Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Игры" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="Выберите игру Steam — приложение включит нужный фильтр, найдёт серверы игры и подберёт стратегию"
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <local:InfoIcon HorizontalAlignment="Right" VerticalAlignment="Top"
+                                InfoText="Как это работает: 1) приложение читает установленные игры Steam; 2) вы выбираете игру; 3) включается Game Filter (TCP+UDP 1024-65535); 4) если игра не запущена, она стартует через Steam, и приложение ждёт подключения к серверам; 5) если у игры есть TCP-адреса серверов (кроме 443 — это Steam CDN), по ним перебираются стратегии; 6) если игра общается только по UDP (Dark Souls III, кооператив, P2P) — автоматическая проверка невозможна, поэтому приложение включает специальный игровой профиль «ИГРЫ (Steam/DS3, без ipset)»: все порты 1024-65535, UDP fake + any-protocol, без привязки к ipset. После этого вход в онлайн проверяется в самой игре."/>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Найти игры Steam" Style="{StaticResource GhostButton}" Click="Scan_Click"/>
+                        <local:InfoIcon InfoText="Сканирует все библиотеки Steam (основную и дополнительные из libraryfolders.vdf) и читает манифесты appmanifest_*.acf. Ничего не запускает и не меняет."/>
+                        <Button Content="Открыть Steam" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="OpenSteam_Click"/>
+                    </StackPanel>
+
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                  ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
+                                  DisplayMemberPath="Display"/>
+                        <Button Grid.Column="1" Content="Запустить игру" Style="{StaticResource GhostButton}" Height="36" Padding="14,0"
+                                Margin="8,0,0,0" VerticalAlignment="Center" Click="Launch_Click"/>
+                        <Button Grid.Column="2" Content="Подобрать под игру" Style="{StaticResource PrimaryButton}" Height="36" Padding="18,0"
+                                Margin="8,0,0,0" VerticalAlignment="Center" Click="Pick_Click" IsEnabled="{Binding CanTestGame}"/>
+                        <Button Grid.Column="3" Content="Отмена" Style="{StaticResource GhostButton}" Height="36" Padding="14,0"
+                                Margin="8,0,0,0" VerticalAlignment="Center" Click="Cancel_Click"
+                                Visibility="{Binding IsGameTesting, Converter={StaticResource BoolToVis}}"/>
+                    </Grid>
+
+                    <TextBlock Text="{Binding SelectedGameHint}" Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="11" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <CheckBox Content="Запускать игру автоматически, если она не запущена" IsChecked="{Binding AutoLaunchGame}" VerticalAlignment="Center"/>
+                        <local:InfoIcon InfoText="Если галочка стоит, при нажатии «Подобрать под игру» приложение само запустит игру через Steam и подождёт до 2,5 минут, пока она подключится к серверам. Если снять — игру нужно запустить самостоятельно и нажать «Подобрать под игру» ещё раз."/>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding GamesStatus}" TextWrapping="Wrap" FontSize="13" Margin="0,10,0,0"/>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding AutoSelectProgress, Mode=OneWay}"
+                                 Background="#1E1813" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,8,0,0"
+                                 Visibility="{Binding IsGameTesting, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                    Visibility="{Binding IsGameTesting, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="Серверы игры, найденные у процесса" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding GameEndpoints}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="11"
+                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Результаты перебора стратегий" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Пока пусто — выберите игру и нажмите «Подобрать под игру»."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding GameResults.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding GameResults}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Line}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Ok}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

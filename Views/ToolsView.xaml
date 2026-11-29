@@ -1,0 +1,141 @@
+<UserControl x:Class="ZapretGUI.Views.ToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ZapretGUI.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,22,28,22">
+            <StackPanel Margin="0,0,0,16">
+                <TextBlock Text="Инструменты" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="Всё, что есть в консольном меню оригинального Zapret GUI: фильтры, обновление списков, hosts, служба, диагностика"
+                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <!-- Режимы фильтрации -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Режимы фильтрации" FontWeight="SemiBold" Margin="0,0,0,4"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Game Filter" Width="150" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="GameModeBox" Width="160" SelectedIndex="{Binding GameFilterModeIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="Выключен"/>
+                            <ComboBoxItem Content="TCP и UDP"/>
+                            <ComboBoxItem Content="Только TCP"/>
+                            <ComboBoxItem Content="Только UDP"/>
+                        </ComboBox>
+                        <local:InfoIcon InfoText="Фильтр игрового трафика (аналог «Game Filter» в оригинальном меню). Добавляет в перехват широкий диапазон портов и профиль с --dpi-desync-any-protocol, чтобы обходился DPI не только для HTTP/TLS, но и для игр и голосовых чатов. Режимы: TCP и UDP / только TCP / только UDP. Включайте, если в играх не работает голосовой чат или соединение. Требует подключения заново."/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Диапазон TCP" Width="150" VerticalAlignment="Center"/>
+                        <TextBox Width="140" Text="{Binding GameFilterTcpRange, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Диапазон UDP" Width="110" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                        <TextBox Width="140" Text="{Binding GameFilterUdpRange, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"/>
+                        <local:InfoIcon InfoText="Диапазоны портов для Game Filter. По умолчанию 1024-65535 — как в оригинальном GUI. Можно сузить, например 1024-65535 или 27000-27100, чтобы фильтр не трогал лишний трафик."/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <CheckBox Content="IPSet Filter" IsChecked="{Binding IpsetFilter}" VerticalAlignment="Center"/>
+                        <local:InfoIcon InfoText="Фильтр по ipset-листу (аналог «IPSet Filter»). Включает профили winws, которые берут адреса из lists\ipset-all.txt: обход работает по IP-адресам, даже если домена нет в hostlist. Выключите, если после обновления ipset-листа пропал доступ к сайтам."/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Списки и hosts -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Списки и hosts" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Обновить IPSet-лист" Style="{StaticResource GhostButton}" Click="UpdateIpset_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Скачивает свежий ipset-лист (список IP-подсетей) с сервера списков и кладёт его в lists\ipset-all.txt, сохраняя прежний файл как ipset-all.txt.backup. Нужен, когда часть сайтов перестала открываться: их адреса могли измениться. Как «Update IPSet List» в оригинальном меню."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Обновить hosts" Style="{StaticResource GhostButton}" Click="UpdateHosts_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Скачивает свежий файл hosts и записывает его в системный C:\Windows\System32\drivers\etc\hosts. Прежний файл сохраняется рядом с приложением как hosts.backup_ДАТА. Требуются права администратора. Как «Update Hosts File» в оригинальном меню."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Показать списки" Style="{StaticResource GhostButton}" Click="ShowLists_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Показывает в журнале содержимое папки lists: какие файлы есть, сколько в них строк, размер и дату изменения. Ничего не скачивает и не меняет."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Открыть папку lists" Style="{StaticResource GhostButton}" Click="OpenLists_Click"/>
+                            <local:InfoIcon InfoText="Открывает в проводнике папку lists рядом с ZapretGUI.exe. Там лежат hostlist-файлы (list-general.txt, list-exclude.txt, list-google.txt) и ipset-лист ipset-all.txt. Свои домены удобно добавлять в list-general-user.txt."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Открыть папку strategies" Style="{StaticResource GhostButton}" Click="OpenStrategies_Click"/>
+                            <local:InfoIcon InfoText="Открывает папку strategies с .bat-стратегиями. Любой новый .bat, положенный сюда, появится в списке на экране «Стратегии» после кнопки «Обновить список»."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ListsSummary}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Служба -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Служба Windows" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Установить службу" Style="{StaticResource GhostButton}" Click="InstallService_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Ставит winws как службу Windows (sc create zapret) с текущими параметрами фильтров, чтобы обход DPI работал без открытого окна приложения и запускался вместе с системой. Требуются права администратора. Как «Install Service» в оригинальном меню."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Удалить службу" Style="{StaticResource GhostButton}" Click="RemoveService_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Останавливает и удаляет службу zapret (sc stop + sc delete). Осторожно: если служба zapret была установлена другой сборкой zapret (например C:\zapret), будет удалена именно она — приложение предупредит об этом в журнале. Само приложение и файлы не удаляются. Как «Remove Services» в оригинальном меню."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Статус службы" Style="{StaticResource GhostButton}" Click="ServiceStatus_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Показывает, установлена ли служба zapret и запущена ли она (sc query zapret). Как «Check Status» в оригинальном меню."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ServiceStatusText}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Диагностика -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Диагностика и тесты" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Запустить диагностику" Style="{StaticResource PrimaryButton}" Click="Diagnostics_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Полная проверка (аналог «Run Diagnostics»): права администратора, наличие winws.exe / WinDivert.dll / WinDivert64.sys / bin и lists, состояние службы WinDivert, запущен ли winws, нет ли конфликтующих VPN/прокси, работает ли DNS, отвечает ли ping, доступны ли Discord/YouTube/Google/Cloudflare и что записано в файле hosts. Результат построчно пишется в журнал."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Запустить тесты" Style="{StaticResource GhostButton}" Click="Tests_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Быстрый прогон только по целевым ресурсам (аналог «Run Tests»): 11 адресов Discord, YouTube, Google и Cloudflare — проверяет, что реально открывается при текущем подключении, и показывает время отклика."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Проверить обновления" Style="{StaticResource GhostButton}" Click="CheckUpdates_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Проверяет через GitHub, какая версия zapret выпущена последней, и сравнивает с версией вашего winws.exe. Ничего не скачивает и не заменяет — только сообщает результат. Как «Check for Updates» в оригинальном меню."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Заменить активные фейки" Style="{StaticResource GhostButton}" Click="SwapFake_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Перебирает фейковые пакеты из папки bin (аналог «Replace active fakes»). Подменяет файлы ACTIVE_DISCORD_UDP.bin и ACTIVE_GAME_UDP.bin следующим кандидатом из bin\*.bin, сохраняя прежние как .bak. Помогает, когда стратегия перестала пробивать DPI — просто нажмите ещё раз и переподключитесь."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <CheckBox Content="Проверять обновления списков при запуске" IsChecked="{Binding AutoCheckUpdates}" VerticalAlignment="Center"/>
+                        <local:InfoIcon InfoText="Аналог «Auto-Update Check». Если включено, при запуске приложения проверяется, не устарел ли ipset-лист, и в журнал пишется напоминание об обновлении. Сам файл без вашего нажатия не скачивается."/>
+                    </StackPanel>
+                    </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Статус" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="{Binding ToolsStatus}" TextWrapping="Wrap" FontSize="13"/>
+                    <ProgressBar Height="4" IsIndeterminate="True" Margin="0,10,0,0" Background="#1C1E22"
+                                 Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                 Visibility="{Binding IsToolBusy, Converter={StaticResource BoolToVis}}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Активный фейк:" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                        <TextBlock Text="{Binding CurrentFakeText}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
