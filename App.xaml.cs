@@ -46,7 +46,7 @@ public partial class App : System.Windows.Application
         var targetIdx = Array.FindIndex(e.Args, a => a.Equals("--targettest", StringComparison.OrdinalIgnoreCase));
         var targetTestUrl = targetIdx >= 0 && targetIdx + 1 < e.Args.Length ? e.Args[targetIdx + 1] : null;
         var guiAutoTest = e.Args.Any(a => a.Equals("--guiauto", StringComparison.OrdinalIgnoreCase));
-        var gameTest = e.Args.Any(a => a.Equals("--gametest", StringComparison.OrdinalIgnoreCase));
+
         base.OnStartup(e);
 
         // «всё в одном exe»: распаковываем встроенный payload в %LOCALAPPDATA%\Nokron
@@ -90,10 +90,7 @@ public partial class App : System.Windows.Application
         {
             _ = RunTargetTestAsync(targetTestUrl);
         }
-        else if (gameTest)
-        {
-            _ = RunGameTestAsync();
-        }
+
         else if (e.Args.Any(a => a.Equals("--extra", StringComparison.OrdinalIgnoreCase)))
         {
             _ = RunExtrasTestAsync();
@@ -402,61 +399,6 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex) { W("EXCEPTION: " + ex); }
         try { File.WriteAllText(Path.Combine(AppPaths.UserData, "extras.log"), sb.ToString()); } catch { }
-        Shutdown();
-    }
-
-    private async System.Threading.Tasks.Task RunGameTestAsync()
-    {
-        var sb = new StringBuilder();
-        void W(string s) => sb.AppendLine(s);
-        try
-        {
-            W("GAMETEST " + DateTime.Now.ToString("u"));
-            W("Steam path: " + (SteamLibrary.FindSteamPath() ?? "не найден"));
-            var libs = SteamLibrary.GetLibraries();
-            W("Библиотек: " + libs.Count + " -> " + string.Join("; ", libs));
-
-            await ViewModel!.ScanGamesAsync();
-            W("Игр найдено: " + ViewModel!.Games.Count);
-            foreach (var g in ViewModel!.Games.Take(20))
-                W($"  {g.Name} | appid={g.AppId} | dir={g.InstallDir}");
-
-            if (ViewModel!.Games.Count > 0)
-            {
-                var game = ViewModel!.Games.First();
-                var procs = SteamLibrary.FindGameProcesses(game);
-                W("Процессов игры «" + game.Name + "»: " + procs.Count);
-
-                // проверяем парсер сетевых подключений на процессах, которые точно есть
-                var selfPid = System.Diagnostics.Process.GetCurrentProcess().Id;
-                var selfEndpoints = await NetConnections.GetRemoteEndpointsAsync(selfPid);
-                W("Свои сетевые подключения (проверка netstat-парсера): " + selfEndpoints.Count);
-
-                var candidates = System.Diagnostics.Process.GetProcesses()
-                    .Where(p => { try { return p.MainWindowHandle != IntPtr.Zero || p.ProcessName is "chrome" or "steam" or "Discord" or "svchost"; } catch { return false; } })
-                    .Take(40).ToList();
-                int withConn = 0;
-                foreach (var p in candidates)
-                {
-                    var eps = await NetConnections.GetRemoteEndpointsAsync(p.Id);
-                    if (eps.Count == 0) continue;
-                    withConn++;
-                    if (withConn <= 5)
-                        W($"  {p.ProcessName} ({p.Id}): {eps.Count} -> " + string.Join(", ", eps.Take(3)));
-                }
-                W("Процессов с найденными подключениями: " + withConn + " из " + candidates.Count);
-
-                ViewModel!.AutoLaunchGame = false;
-                ViewModel!.SelectedGame = game;
-                var t = DateTime.Now;
-                await ViewModel!.PickForGameAsync();
-                W("PickForGameAsync (без автозапуска игры) за " + (DateTime.Now - t).TotalSeconds.ToString("0.0") + " с");
-                W("GamesStatus=" + ViewModel!.GamesStatus);
-                W("GameFilterMode=" + ViewModel!.GameFilterModeIndex);
-            }
-        }
-        catch (Exception ex) { W("EXCEPTION: " + ex); }
-        try { File.WriteAllText(Path.Combine(AppPaths.Root, "gametest.log"), sb.ToString()); } catch { }
         Shutdown();
     }
 

@@ -19,8 +19,18 @@ public static class GameServerCache
         public int AppId { get; set; }
         public string Name { get; set; } = string.Empty;
         public List<string> Endpoints { get; set; } = new();
+
+        /// <summary>Когда адрес последний раз отвечал. Пусто — значит не отвечал ни разу.</summary>
+        public Dictionary<string, DateTime> LastSeen { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
         public DateTime Updated { get; set; }
     }
+
+    /// <summary>Сколько живёт адрес без ответа, прежде чем его выбросить.</summary>
+    public static TimeSpan MaxAge { get; set; } = TimeSpan.FromDays(14);
+
+    /// <summary>Сколько адресов держим на игру.</summary>
+    public const int MaxEndpoints = 8;
 
     private static string FilePath => Path.Combine(AppPaths.UserData, "game-servers.json");
 
@@ -45,7 +55,7 @@ public static class GameServerCache
     }
 
     /// <summary>Запомнить найденные адреса игры (объединяет с уже сохранёнными).</summary>
-    public static void Remember(GameEntry game, IEnumerable<string> endpoints)
+    public static void Remember(GameEntry game, IEnumerable<string> endpoints, IEnumerable<string>? answered = null)
     {
         var list = Load();
         var entry = list.FirstOrDefault(e => e.AppId == game.AppId);
@@ -55,16 +65,76 @@ public static class GameServerCache
             list.Add(entry);
         }
         entry.Name = game.Name;
+        entry.LastSeen ??= new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var ep in endpoints)
         {
             if (string.IsNullOrWhiteSpace(ep)) continue;
             if (!entry.Endpoints.Contains(ep, StringComparer.OrdinalIgnoreCase))
                 entry.Endpoints.Add(ep);
         }
-        if (entry.Endpoints.Count > 8)
-            entry.Endpoints = entry.Endpoints.Skip(entry.Endpoints.Count - 8).ToList();
+
+        if (answered != null)
+            foreach (var ep in answered)
+                if (!string.IsNullOrWhiteSpace(ep)) entry.LastSeen[ep] = DateTime.Now;
+
+        PruneEntry(entry);
         entry.Updated = DateTime.Now;
         Save(list);
+    }
+
+    /// <summary>Убирает из записи адреса, которые не отвечали дольше MaxAge.</summary>
+    private static int PruneEntry(Entry entry)
+    {
+        var removed = 0;
+        var now = DateTime.Now;
+
+        var dead = entry.Endpoints
+            .Where(ep => !entry.LastSeen.TryGetValue(ep, out var seen) || now - seen > MaxAge)
+            .ToList();
+
+        // если адрес ни разу не отвечал, но запись совсем свежая — оставляем на один цикл
+        if (now - entry.Updated < TimeSpan.FromHours(6))
+            dead = dead.Where(ep => entry.LastSeen.ContainsKey(ep)).ToList();
+
+        foreach (var ep in dead)
+        {
+            entry.Endpoints.RemoveAll(x => x.Equals(ep, StringComparison.OrdinalIgnoreCase));
+            entry.LastSeen.Remove(ep);
+            removed++;
+        }
+
+        if (entry.Endpoints.Count > MaxEndpoints)
+        {
+            var keep = entry.Endpoints
+                .OrderByDescending(ep => entry.LastSeen.TryGetValue(ep, out var d) ? d : DateTime.MinValue)
+                .Take(MaxEndpoints)
+                .ToList();
+            entry.Endpoints = keep;
+        }
+
+        return removed;
+    }
+
+    /// <summary>Полная чистка кэша: устаревшие адреса и записи давно неигранных игр.</summary>
+    public static (int Games, int Removed) Cleanup(TimeSpan? gameMaxAge = null)
+    {
+        var list = Load();
+        var removed = 0;
+        var limit = gameMaxAge ?? TimeSpan.FromDays(60);
+
+        foreach (var entry in list.ToList())
+        {
+            removed += PruneEntry(entry);
+            if (entry.Endpoints.Count == 0 && DateTime.Now - entry.Updated > limit)
+            {
+                list.Remove(entry);
+                removed++;
+            }
+        }
+
+        Save(list);
+        return (list.Count, removed);
     }
 
     /// <summary>Сохранённые адреса игры.</summary>

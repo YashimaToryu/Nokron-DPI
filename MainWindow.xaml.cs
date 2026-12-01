@@ -60,6 +60,14 @@ public partial class MainWindow : Window
             UpdateSidebar();
 
         // Сначала список игр (карта exe), потом наблюдение: иначе карта пуста
+        // чистка устаревших адресов серверов игр
+        try
+        {
+            var (games, removed) = GameServerCache.Cleanup();
+            App.ViewModel?.LogAdd($"[{DateTime.Now:HH:mm:ss}] Кэш серверов игр: записей {games}, убрано устаревших {removed}.");
+        }
+        catch { }
+
         _ = App.ViewModel?.ScanGamesAsync();
         if (App.ViewModel?.AutoGameWatch == true)
             App.ViewModel.StartGameWatcher();

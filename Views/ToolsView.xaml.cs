@@ -42,6 +42,8 @@ public partial class ToolsView : System.Windows.Controls.UserControl
         if (VM != null) await VM.NetworkResetAsync();
     }
 
+    private async void CleanupServers_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.CleanupServerCacheAsync(); }
+
     private void AddInclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: false); }
     private void AddExclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: true); }
     private void RemoveDomain_Click(object sender, RoutedEventArgs e) { VM?.RemoveDomain(); }

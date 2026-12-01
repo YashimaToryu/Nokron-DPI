@@ -191,8 +191,12 @@
                     </StackPanel>
                     <TextBlock Text="Снимает хвосты правил Nokron и возвращает сетевые настройки к заводским. Может потребоваться перезагрузка."
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,8"/>
-                    <Button Content="Полный сброс сети" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
-                            Click="NetworkReset_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                    <WrapPanel>
+                        <Button Content="Полный сброс сети" Style="{StaticResource GhostButton}"
+                                Click="NetworkReset_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                        <Button Content="Почистить кэш серверов игр" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                Click="CleanupServers_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                    </WrapPanel>
                     <TextBlock Text="{Binding NetworkResetStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
                                Foreground="{StaticResource AccentSoftBrush}"/>
                 </StackPanel>

@@ -1343,6 +1343,13 @@ public class MainViewModel : INotifyPropertyChanged
         return null;
     }
 
+    /// <summary>Ручная чистка кэша серверов игр.</summary>
+    public Task CleanupServerCacheAsync() => RunToolAsync("Чищу кэш серверов", () =>
+    {
+        var (games, removed) = GameServerCache.Cleanup(TimeSpan.FromDays(30));
+        return Task.FromResult($"✔ Кэш серверов: игр {games}, удалено устаревших адресов {removed}.");
+    });
+
     // ====== Провайдер ======
     private string _providerName = "";
     public string ProviderName
@@ -1714,7 +1721,7 @@ public class MainViewModel : INotifyPropertyChanged
                     return;
                 }
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {serverKeys.Count} UDP-адресов.");
-                GameServerCache.Remember(SelectedGame, serverKeys);
+                GameServerCache.Remember(SelectedGame, serverKeys, serverKeys);
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Адреса сохранены в кэш: {GameServerCache.Describe(SelectedGame)}");
             }
             else

@@ -129,18 +129,30 @@ public static class SteamLibrary
         return m.Success ? m.Groups[1].Value : string.Empty;
     }
 
+    /// <summary>
+    /// Процессы игры. Ищем по каталогу установки и по именам exe во всех подпапках:
+    /// у части игр (например, ELDEN RING) исполняемый файл лежит в Game/,
+    /// а EAC-защищённые процессы вообще не отдают путь (MainModule недоступен).
+    /// </summary>
     public static List<Process> FindGameProcesses(GameEntry game)
     {
-        var byDir = new List<Process>();
+        var result = new List<Process>();
         var root = game.InstallDir.TrimEnd('\\');
-        string? exeName = null;
+        var exeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         try
         {
             if (Directory.Exists(root))
             {
-                var exe = Directory.GetFiles(root, "*.exe", SearchOption.TopDirectoryOnly)
-                    .OrderByDescending(f => new FileInfo(f).Length).FirstOrDefault();
-                if (exe != null) exeName = Path.GetFileNameWithoutExtension(exe);
+                foreach (var f in Directory.EnumerateFiles(root, "*.exe", SearchOption.AllDirectories))
+                {
+                    var name = Path.GetFileNameWithoutExtension(f);
+                    if (name.Contains("unins", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.Contains("crash", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.Contains("vcredist", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.Contains("dxsetup", StringComparison.OrdinalIgnoreCase)) continue;
+                    exeNames.Add(name);
+                }
             }
         }
         catch { }
@@ -151,18 +163,20 @@ public static class SteamLibrary
             {
                 string? path = null;
                 try { path = p.MainModule?.FileName; } catch { }
+
+                var matched = false;
                 if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(root) &&
                     path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                {
-                    byDir.Add(p);
-                    continue;
-                }
-                if (exeName != null && p.ProcessName.Equals(exeName, StringComparison.OrdinalIgnoreCase))
-                    byDir.Add(p);
+                    matched = true;
+
+                if (!matched && exeNames.Contains(p.ProcessName)) matched = true;
+
+                if (matched) result.Add(p);
+                else p.Dispose();
             }
-            catch { }
+            catch { try { p.Dispose(); } catch { } }
         }
-        return byDir;
+        return result;
     }
 }
 
