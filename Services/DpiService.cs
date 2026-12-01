@@ -173,8 +173,24 @@ public class DpiService
             }
 
             _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            _proc.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log(e.Data!); };
-            _proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log("[winws] " + e.Data); };
+            // winws при неверных аргументах печатает полную справку на сотни строк:
+            // запоминаем только первые строки, остальное считаем.
+            var errSamples = new List<string>();
+            var errCount = 0;
+            void Note(string? raw, bool fromError)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                var line = raw.Trim();
+                if (fromError && (line.StartsWith("--") || line.StartsWith(";") || line.Contains("; apply dpi")))
+                {
+                    errCount++;
+                    return;
+                }
+                if (errSamples.Count < 4) errSamples.Add(line);
+                errCount++;
+            }
+            _proc.OutputDataReceived += (_, e) => Note(e.Data, false);
+            _proc.ErrorDataReceived += (_, e) => Note(e.Data, true);
             _proc.Exited += (_, _) =>
             {
                 if (State == DpiState.Running || State == DpiState.Starting)
@@ -190,7 +206,6 @@ public class DpiService
             if (_proc.HasExited)
             {
                 State = DpiState.Error; RaiseState(State);
-                Log($"[ERR] Процесс завершился сразу (код {_proc.ExitCode}). Частая причина — нет прав администратора.");
                 return false;
             }
             State = DpiState.Running; RaiseState(State);
@@ -250,7 +265,7 @@ public class DpiService
     public string BuildDynamicGameArgs()
     {
         var lists = ListsDir.TrimEnd('\\') + "\\";
-        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "1024-65535" : DynamicUdpPorts;
+        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "443" : DynamicUdpPorts;
         var sb = new StringBuilder();
 
         string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
