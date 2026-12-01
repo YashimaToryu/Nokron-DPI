@@ -21,6 +21,7 @@ public class BuiltinStrategy
 public class DpiService
 {
     private Process? _proc;
+    private bool _intentionalStop;
     public Action<string> Log { get; set; } = s => { };
     public DpiState State { get; private set; } = DpiState.Stopped;
     public event Action<DpiState>? StateChanged;
@@ -114,6 +115,7 @@ public class DpiService
     {
         if (State == DpiState.Running || State == DpiState.Starting) return false;
         State = DpiState.Starting; RaiseState(State);
+            _intentionalStop = false;
         Log($"[{DateTime.Now:HH:mm:ss}] Запуск стратегии: {strategyName}");
         try
         {
@@ -196,7 +198,8 @@ public class DpiService
                 if (State == DpiState.Running || State == DpiState.Starting)
                 {
                     State = DpiState.Stopped; RaiseState(State);
-                    Log($"[{DateTime.Now:HH:mm:ss}] Процесс завершился.");
+                    if (_intentionalStop) Log($"[{DateTime.Now:HH:mm:ss}] Остановлено.");
+                    else Log($"[{DateTime.Now:HH:mm:ss}] Движок завершился сам — переподключаюсь.");
                 }
             };
             if (!_proc.Start()) throw new Exception("Не удалось запустить процесс");
@@ -264,21 +267,37 @@ public class DpiService
     /// </summary>
     public string BuildDynamicGameArgs()
     {
+        var bin = BinDir.TrimEnd('\\') + "\\";
         var lists = ListsDir.TrimEnd('\\') + "\\";
-        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "443" : DynamicUdpPorts;
+        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "1024-65535" : DynamicUdpPorts;
         var sb = new StringBuilder();
 
         string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
 
-        // игровой UDP: только захваченные порты, щадящий fake без сложного дробления
-        sb.Append("--wf-udp=" + ports + " --wf-tcp=443 ");
-        sb.Append($"--filter-udp={ports} --filter-l7=quic,stun,discord " +
-                  "--dpi-desync=fake --dpi-desync-repeats=6 " +
-                  "--dpi-desync-fake-discord=\"" + BinDir.TrimEnd('\\') + "\\ACTIVE_DISCORD_UDP.bin\" --new ");
+        // какой-то диапазон для --wf-udp обязателен: добавляем голос Discord и STUN
+        var wf = ports;
+        if (!wf.Contains("50000", StringComparison.Ordinal))
+            wf += ",50000-50100,3478-3481";
 
-        // TCP на всякий случай — базовый обход
-        sb.Append($"--filter-tcp=443 {hostEx} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
-                  $"--dpi-desync-fake-tls-mod=rnd,sni={FakeSniDonor}");
+        sb.Append($"--wf-udp={wf} --wf-tcp=80,443 ");
+
+        // 1) голос Discord: узкий диапазон, только лёгкий fake, без агрессии
+        sb.Append("--filter-udp=50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=4 " +
+                  $"--dpi-desync-fake-discord=\"{bin}ACTIVE_DISCORD_UDP.bin\" --new ");
+
+        // 2) порты самой игры: обрабатываем их отдельно
+        sb.Append($"--filter-udp={ports} --dpi-desync=fake --dpi-desync-repeats=5 " +
+                  $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+
+        // 3) STUN (NAT, P2P)
+        sb.Append("--filter-udp=3478-3481 --dpi-desync=fake --dpi-desync-repeats=3 " +
+                  $"--dpi-desync-fake-unknown=\"{bin}stun.bin\" --new ");
+
+        // 4) TCP: Discord, YouTube, сайты
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fake-tls-mod=rnd,sni=" + FakeSniDonor);
+
         return sb.ToString();
     }
 
@@ -580,6 +599,7 @@ public class DpiService
     public Task StopAsync()
     {
         Log($"[{DateTime.Now:HH:mm:ss}] Остановка...");
+            _intentionalStop = true;
         try
         {
             if (_proc != null && !_proc.HasExited)

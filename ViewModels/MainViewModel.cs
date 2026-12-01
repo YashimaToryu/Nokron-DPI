@@ -1500,7 +1500,10 @@ public class MainViewModel : INotifyPropertyChanged
         return ports.Count;
     }
 
-    /// <summary>Оптимизация под текущую игру: жёсткие пороги по потерям и джиттеру.</summary>
+    /// <summary>
+    /// Оптимизация под текущую игру. Проверяем не только задержку, но и то,
+    /// что одновременно работают игра и голос Discord. Иначе профиль не выбираем.
+    /// </summary>
     public async Task OptimizeGameAsync()
     {
         if (GamesBusy) return;
@@ -1514,72 +1517,94 @@ public class MainViewModel : INotifyPropertyChanged
                 _svc.FakeSniDonor = SniDonor;
                 SelectedStrategy = DpiService.BuiltinSafeStrategyName;
                 await _svc.StartAsync(DpiService.BuiltinSafeStrategyName);
-                GamesStatus = $"Обнаружен античит «{anticheat}» — включена безопасная стратегия «{DpiService.BuiltinSafeStrategyName}». UDP игры не изменяется.";
+                GamesStatus = $"Обнаружен античит «{anticheat}». Включена безопасная стратегия.";
                 RecordHistory(DpiService.BuiltinSafeStrategyName, true, "safe: " + anticheat);
                 return;
             }
 
             if (SelectedGame == null)
             {
-                GamesStatus = "Сначала выберите игру в списке — я подберу стратегию под неё.";
+                GamesStatus = "Сначала выберите игру в списке.";
                 return;
             }
 
             var captured = await AttachDynamicPortsAsync();
             GamesStatus = captured > 0
-                ? $"Оптимизирую {SelectedGame.Name}: захвачено портов {captured}, проверяю потери и джиттер…"
-                : $"Оптимизирую {SelectedGame.Name}: проверяю потери и джиттер…";
+                ? $"Проверяю {SelectedGame.Name}: захвачено портов {captured}, тестирую игру и Discord..."
+                : $"Проверяю {SelectedGame.Name}: порты не захвачены, тестирую игру и Discord...";
 
-            var candidates = captured > 0
-                ? new[] { DpiService.BuiltinDynamicStrategyName, DpiService.BuiltinGameStrategyName,
-                          DpiService.BuiltinEosStrategyName, DpiService.BuiltinAllInOneStrategyName }
-                : new[]
+            var liveTargets = await GameProbe.LiveTargetsAsync(SelectedGame);
+            var candidates = new List<string> { DpiService.BuiltinDynamicStrategyName };
+            candidates.AddRange(new[]
             {
-                DpiService.BuiltinGameStrategyName,
                 DpiService.BuiltinEosStrategyName,
                 DpiService.BuiltinAllInOneStrategyName,
+                DpiService.BuiltinGameStrategyName,
                 DpiService.BuiltinSniStrategyName,
-            };
+            });
 
-            var scores = new List<GameScore>();
+            var rows = new List<(string Name, bool GameOk, long GameMs, bool DiscordOk, long DiscordMs)>();
+
             foreach (var cand in candidates)
             {
-                var started = await _svc.StartAsync(cand);
-                if (!started) { scores.Add(new GameScore { Strategy = cand, Disqualified = true, Reason = "не запустилась", LossPercent = 100 }); continue; }
-                await Task.Delay(600);
-
-                var lat = new List<long>();
-                var fails = 0;
-                for (int i = 0; i < GameScoring.Probes; i++)
+                if (!await _svc.StartAsync(cand))
                 {
-                    var r = await GameProbe.StunAsync(1500);
-                    if (r.Ok) lat.Add(r.Ms); else fails++;
+                    rows.Add((cand, false, 0, false, 0));
+                    report.AppendLine($"{cand}: не запустилась");
+                    continue;
                 }
-                await _svc.StopAsync();
-                await Task.Delay(900);
 
-                var sc = GameScoring.Evaluate(cand, lat, fails);
-                scores.Add(sc);
-                report.AppendLine(sc.Line);
-                GamesStatus = $"Проверено {scores.Count}/{candidates.Length}: {sc.Line}";
+                await Task.Delay(700);
+
+                var game = await GameProbe.GameAsync(liveTargets, preferUdp: true);
+                var media = await GameProbe.MediaAsync();
+
+                rows.Add((cand, game.Ok, game.Ms, media.Discord.Ok, media.Discord.Ms));
+                report.AppendLine($"{cand}: игра {(game.Ok ? "✓ " + game.Ms + " мс" : "нет")}, " +
+                                  $"Discord {(media.Discord.Ok ? "✓ " + media.Discord.Ms + " мс" : "нет")}, " +
+                                  $"YouTube {(media.Youtube.Ok ? "✓" : "нет")}");
+
+                await _svc.StopAsync();
+                await Task.Delay(500);
             }
 
             GamesResults = report.ToString();
-            var best = GameScoring.PickBest(scores);
-            if (best == null)
+
+            var both = rows.Where(r => r.GameOk && r.DiscordOk)
+                           .OrderBy(r => r.GameMs + r.DiscordMs)
+                           .FirstOrDefault();
+
+            if (both.Name == null)
             {
-                GamesStatus = "Ни одна стратегия не прошла пороги (потери > 1 % или нет ответов). Оставлена текущая.";
+                var gameOnly = rows.Where(r => r.GameOk).OrderBy(r => r.GameMs).FirstOrDefault();
+                if (gameOnly.Name != null)
+                {
+                    SelectedStrategy = gameOnly.Name;
+                    await _svc.StartAsync(gameOnly.Name);
+                    GamesStatus = $"Профиля, где работают и игра, и Discord, не нашлось. Включил «{gameOnly.Name}» для игры, " +
+                                  "но голос Discord может не работать. Попробуйте вкладку «Невидимость».";
+                }
+                else
+                {
+                    GamesStatus = "Ни один профиль не дал доступа к игре. Проверьте, запущена ли игра, и повторите.";
+                }
                 return;
             }
 
-            SelectedStrategy = best.Strategy;
-            await _svc.StartAsync(best.Strategy);
-            GamesStatus = $"Оптимально для {SelectedGame.Name}: «{best.Strategy}» — потери {best.LossPercent:0.0}%, джиттер {best.Jitter:0} мс, оценка {best.Total}/100.";
-            RecordHistory(best.Strategy, true, "game-opt: " + SelectedGame.Name);
+            SelectedStrategy = both.Name;
+            await _svc.StartAsync(both.Name);
+            GamesStatus = $"Готово для {SelectedGame.Name}: «{both.Name}», игра {both.GameMs} мс, Discord {both.DiscordMs} мс. Проверены оба.";
+            RecordHistory(both.Name, true, "game-opt: " + SelectedGame.Name);
         }
-        catch (Exception ex) { GamesStatus = "Ошибка оптимизации: " + ex.Message; LogAdd("[ERR] game-opt: " + ex); }
+        catch (Exception ex)
+        {
+            GamesStatus = "Ошибка оптимизации: " + ex.Message;
+            LogAdd("[ERR] game-opt: " + ex);
+        }
         finally { GamesBusy = false; }
     }
+
+
 
     // ====== Маскировка SNI (замена ECH) ======
     private SniMaskService? _sni;
