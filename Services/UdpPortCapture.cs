@@ -13,6 +13,7 @@ namespace Nokron.Services;
 public static class UdpPortCapture
 {
     private const int AF_INET = 2;
+    private const int AF_INET6 = 23;
     private const int UDP_TABLE_OWNER_PID = 1;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -27,19 +28,27 @@ public static class UdpPortCapture
     private static extern uint GetExtendedUdpTable(IntPtr pUdpTable, ref int pdwSize, bool bOrder,
                                                    int ulAf, int tableClass, uint reserved);
 
-    /// <summary>UDP-порты, открытые конкретным процессом.</summary>
+    /// <summary>UDP-порты процесса: IPv4 и IPv6.</summary>
     public static List<int> GetUdpPortsByPid(int pid)
+    {
+        var ports = new List<int>();
+        ports.AddRange(GetUdpPortsByPidAndFamily(pid, AF_INET));
+        ports.AddRange(GetUdpPortsByPidAndFamily(pid, AF_INET6));
+        return ports.Distinct().OrderBy(p => p).ToList();
+    }
+
+    private static List<int> GetUdpPortsByPidAndFamily(int pid, int family)
     {
         var result = new List<int>();
         var buffer = IntPtr.Zero;
         try
         {
             int size = 0;
-            GetExtendedUdpTable(IntPtr.Zero, ref size, false, AF_INET, UDP_TABLE_OWNER_PID, 0);
+            GetExtendedUdpTable(IntPtr.Zero, ref size, false, family, UDP_TABLE_OWNER_PID, 0);
             if (size <= 0) return result;
 
             buffer = Marshal.AllocHGlobal(size);
-            var rc = GetExtendedUdpTable(buffer, ref size, false, AF_INET, UDP_TABLE_OWNER_PID, 0);
+            var rc = GetExtendedUdpTable(buffer, ref size, false, family, UDP_TABLE_OWNER_PID, 0);
             if (rc != 0) return result;
 
             int rows = Marshal.ReadInt32(buffer);           // dwNumEntries

@@ -18,6 +18,9 @@ public class GameLaunchWatcher : IDisposable
     private ManagementEventWatcher? _watcher;
     private readonly Dictionary<string, GameEntry> _exeMap = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Уже обработанные сессии: (PID, время старта) — защита от повторных срабатываний.</summary>
+    private readonly HashSet<(int Pid, DateTime Start)> _handled = new();
+
     public Action<string> Log { get; set; } = _ => { };
 
     /// <summary>Событие: игра запустилась (имя игры, PID).</summary>
@@ -138,6 +141,14 @@ public class GameLaunchWatcher : IDisposable
 
             if (!_exeMap.TryGetValue(exe, out var game)) return;
 
+            // один и тот же процесс не обрабатываем повторно
+            var key = (pid, ProcessStartTime(pid));
+            if (!_handled.Add(key))
+            {
+                Log($"[{DateTime.Now:HH:mm:ss}] {game.Name} (PID {pid}) уже обработан, пропускаю.");
+                return;
+            }
+
             Log($"[{DateTime.Now:HH:mm:ss}] Запуск игры: {game.Name} (PID {pid}).");
             GameStarted?.Invoke(game, pid);
 
@@ -166,6 +177,12 @@ public class GameLaunchWatcher : IDisposable
             });
         }
         catch (Exception ex) { Log($"[ERR] WMI-событие: {ex.Message}"); }
+    }
+
+    private static DateTime ProcessStartTime(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return p.StartTime; }
+        catch { return DateTime.MinValue; }
     }
 
     public void Stop()

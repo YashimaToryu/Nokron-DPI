@@ -1546,6 +1546,34 @@ public class MainViewModel : INotifyPropertyChanged
     /// Снимает активные UDP-порты запущенной игры и ведёт за ней наблюдение:
     /// как только игра закрылась — правило снимается, чтобы не оставлять мусор.
     /// </summary>
+    private readonly UdpTrafficCapture _udpCap = new();
+
+    /// <summary>
+    /// Находит UDP-серверы игры пассивно: слушаем пакеты процесса и запоминаем,
+    /// куда он реально ходит. Работает и там, где TCP-соединений нет (EOS, P2P).
+    /// </summary>
+    private async Task<List<UdpTrafficCapture.Endpoint>> DiscoverGameUdpAsync(List<int> gamePorts, int seconds)
+    {
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Ищу UDP-серверы игры: слушаю {seconds} с, портов игры {gamePorts.Count}.");
+        var found = await _udpCap.CaptureAsync(gamePorts, seconds, msg => LogAdd($"[{DateTime.Now:HH:mm:ss}] {msg}"));
+        foreach (var e in found.Take(5))
+            LogAdd($"[{DateTime.Now:HH:mm:ss}]   {e} (отправлено {e.Sent}, получено {e.Received})");
+        return found;
+    }
+
+    /// <summary>Проверка: отвечают ли найденные серверы игры при текущем профиле.</summary>
+    private async Task<(bool Ok, int Replies, int Servers, string Text)> VerifyGameUdpAsync(
+        List<int> gamePorts, HashSet<string> serverKeys, int seconds)
+    {
+        var capture = await _udpCap.CaptureAsync(gamePorts, seconds);
+        var replies = capture.Where(e => serverKeys.Contains($"{e.Address}:{e.Port}")).Sum(e => e.Received);
+        var servers = capture.Count(e => serverKeys.Contains($"{e.Address}:{e.Port}"));
+        var text = replies > 0
+            ? $"серверы игры ответили ({replies} пакетов от {servers} адресов)"
+            : "ответов от серверов игры нет";
+        return (replies > 0, replies, servers, text);
+    }
+
     private async Task<int> AttachDynamicPortsAsync()
     {
         if (SelectedGame == null) { GamesPortsInfo = ""; return 0; }
@@ -1644,15 +1672,30 @@ public class MainViewModel : INotifyPropertyChanged
                 : $"Проверяю {SelectedGame.Name}: порты не захвачены, тестирую игру и Discord...";
 
             var liveTargets = await GameProbe.LiveTargetsAsync(SelectedGame);
+            var gamePorts = UdpPortCapture.GetGameUdpPorts(SelectedGame, m => LogAdd($"[{DateTime.Now:HH:mm:ss}] {m}"));
+
+            HashSet<string> serverKeys = new();
             if (liveTargets.Count == 0)
             {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name} не обнаружены: проверка игры невозможна, " +
-                       "STUN не считается подтверждением.");
-                GamesStatus = "Серверы игры не обнаружены, проверка невозможна. " +
-                              "Запустите игру до меню и повторите, иначе профиль будет выбран вслепую.";
-                return;
+                // TCP-соединений нет: это нормально для EOS и P2P, ищем серверы по UDP-обмену
+                var discovered = await DiscoverGameUdpAsync(gamePorts, 8);
+                foreach (var e in discovered.Where(x => x.Sent > 0))
+                    serverKeys.Add($"{e.Address}:{e.Port}");
+
+                if (serverKeys.Count == 0)
+                {
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name} не обнаружены: игра не отправила ни одного UDP-пакета. " +
+                           "STUN не считается подтверждением.");
+                    GamesStatus = "Серверы игры не обнаружены: нет ни TCP-соединений, ни UDP-обмена. " +
+                                  "Запустите игру до меню и повторите, иначе профиль будет выбран вслепую.";
+                    return;
+                }
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {serverKeys.Count} UDP-адресов.");
             }
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {liveTargets.Count} адресов.");
+            else
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {liveTargets.Count} TCP-адресов.");
+            }
             var candidates = new List<string> { DpiService.BuiltinDynamicStrategyName };
             candidates.AddRange(new[]
             {
@@ -1675,11 +1718,29 @@ public class MainViewModel : INotifyPropertyChanged
 
                 await Task.Delay(700);
 
-                var game = await GameProbe.GameAsync(liveTargets, preferUdp: true);
+                bool gameOk;
+                long gameMs = 0;
+                string gameText;
+
+                if (serverKeys.Count > 0)
+                {
+                    // главный критерий: серверы игры реально отвечают при этом профиле
+                    var verify = await VerifyGameUdpAsync(gamePorts, serverKeys, 6);
+                    gameOk = verify.Ok;
+                    gameText = verify.Text;
+                }
+                else
+                {
+                    var game = await GameProbe.GameAsync(liveTargets, preferUdp: true);
+                    gameOk = game.Ok;
+                    gameMs = game.Ms;
+                    gameText = game.Ok ? "TCP-серверы игры ответили" : "серверы игры не ответили";
+                }
+
                 var media = await GameProbe.MediaAsync();
 
-                rows.Add((cand, game.Ok, game.Ms, media.Discord.Ok, media.Discord.Ms));
-                report.AppendLine($"{cand}: игра {(game.Ok ? "✓ " + game.Ms + " мс" : "нет")}, " +
+                rows.Add((cand, gameOk, gameMs, media.Discord.Ok, media.Discord.Ms));
+                report.AppendLine($"{cand}: игра {(gameOk ? "✓ " + gameText : "нет")}, " +
                                   $"Discord {(media.Discord.Ok ? "✓ " + media.Discord.Ms + " мс" : "нет")}, " +
                                   $"YouTube {(media.Youtube.Ok ? "✓" : "нет")}");
 
