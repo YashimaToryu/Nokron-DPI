@@ -77,10 +77,16 @@ public class UdpTrafficCapture : IDisposable
                     if (!TryParseUdp(buffer, (int)recvLen, ipv6, out var srcAddr, out var srcPort, out var dstAddr, out var dstPort))
                         continue;
 
+                    // Локальный порт: у исходящих это источник, у входящих — назначение.
+                    // Именно так отсекается весь чужой UDP: mDNS, SSDP, другие приложения.
                     int localPort = outbound ? srcPort : dstPort;
                     int remotePort = outbound ? dstPort : srcPort;
                     if (localPort == 0 || remotePort == 0) continue;
                     if (portSet.Count > 0 && !portSet.Contains(localPort)) continue;
+
+                    if (Environment.GetEnvironmentVariable("NOKRON_UDP_DEBUG") == "1")
+                        log?.Invoke($"пакет {(ipv6 ? "v6" : "v4")} {srcAddr}:{srcPort} -> {dstAddr}:{dstPort} " +
+                                    $"{(outbound ? "out" : "in")} local={localPort}");
 
                     var remoteIp = outbound ? dstAddr : srcAddr;
                     if (remoteIp == null) continue;

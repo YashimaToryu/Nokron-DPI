@@ -1561,13 +1561,30 @@ public class MainViewModel : INotifyPropertyChanged
         return found;
     }
 
-    /// <summary>Проверка: отвечают ли найденные серверы игры при текущем профиле.</summary>
+    /// <summary>
+    /// Проверка: отвечают ли найденные серверы игры при текущем профиле.
+    /// Окно адаптивное: слушаем по 6 секунд, пока не наберём 5 ответных пакетов,
+    /// максимум 18 секунд — P2P-игры отвечают редко.
+    /// </summary>
     private async Task<(bool Ok, int Replies, int Servers, string Text)> VerifyGameUdpAsync(
-        List<int> gamePorts, HashSet<string> serverKeys, int seconds)
+        List<int> gamePorts, HashSet<string> serverKeys, int chunkSeconds)
     {
-        var capture = await _udpCap.CaptureAsync(gamePorts, seconds);
-        var replies = capture.Where(e => serverKeys.Contains($"{e.Address}:{e.Port}")).Sum(e => e.Received);
-        var servers = capture.Count(e => serverKeys.Contains($"{e.Address}:{e.Port}"));
+        var replies = 0;
+        var servers = 0;
+
+        for (int chunk = 1; chunk <= 3; chunk++)
+        {
+            var capture = await _udpCap.CaptureAsync(gamePorts, chunkSeconds);
+            var chunkReplies = capture.Where(e => serverKeys.Contains($"{e.Address}:{e.Port}")).Sum(e => e.Received);
+            var chunkServers = capture.Count(e => serverKeys.Contains($"{e.Address}:{e.Port}"));
+            replies += chunkReplies;
+            servers = Math.Max(servers, chunkServers);
+
+            if (replies >= 5) break;
+            if (chunk < 3)
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Ответов мало ({replies}), слушаю ещё {chunkSeconds} с.");
+        }
+
         var text = replies > 0
             ? $"серверы игры ответили ({replies} пакетов от {servers} адресов)"
             : "ответов от серверов игры нет";
@@ -1678,6 +1695,12 @@ public class MainViewModel : INotifyPropertyChanged
             if (liveTargets.Count == 0)
             {
                 // TCP-соединений нет: это нормально для EOS и P2P, ищем серверы по UDP-обмену
+                // сначала пробуем известные адреса из кэша: экономит время захвата
+                foreach (var cached in GameServerCache.Get(SelectedGame))
+                    serverKeys.Add(cached);
+                if (serverKeys.Count > 0)
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Из кэша взято {serverKeys.Count} адресов {SelectedGame.Name}.");
+
                 var discovered = await DiscoverGameUdpAsync(gamePorts, 8);
                 foreach (var e in discovered.Where(x => x.Sent > 0))
                     serverKeys.Add($"{e.Address}:{e.Port}");
@@ -1691,6 +1714,8 @@ public class MainViewModel : INotifyPropertyChanged
                     return;
                 }
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {serverKeys.Count} UDP-адресов.");
+                GameServerCache.Remember(SelectedGame, serverKeys);
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адреса сохранены в кэш: {GameServerCache.Describe(SelectedGame)}");
             }
             else
             {
