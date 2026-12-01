@@ -1318,12 +1318,29 @@ public class MainViewModel : INotifyPropertyChanged
     private string _updateStatus = "Нажмите «Проверить обновления» — Nokron сверит версию с последним релизом на GitHub.";
     public string UpdateStatus { get => _updateStatus; set { _updateStatus = value; OnPropertyChanged(); } }
 
-    public string BuildInfo =>
-        $"Nokron DPI {typeof(MainViewModel).Assembly.GetName().Version}\n" +
-        $"Движок: {AppPaths.Root}\n" +
-        $"Данные: {AppPaths.UserData}\n" +
-        $"ОС: {Environment.OSVersion.VersionString} ({(Environment.Is64BitProcess ? "x64" : "x86")})\n" +
-        $"Права администратора: {(IsAdministrator() ? "есть" : "нет")}";
+    public string BuildInfo
+    {
+        get
+        {
+            var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.5.0";
+            var engine = File.Exists(Path.Combine(AppPaths.Root, "winws.exe")) ? "на месте" : "не найден";
+            var strategies = -1;
+            try
+            {
+                strategies = Directory.Exists(AppPaths.Root)
+                    ? Directory.GetFiles(Path.Combine(AppPaths.Root, "strategies"), "*.bat").Length
+                    : -1;
+            }
+            catch { }
+
+            var osName = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
+            return $"Версия: {version}\n" +
+                   $"Движок обхода: {engine}\n" +
+                   $"Готовых профилей (.bat): {(strategies < 0 ? "неизвестно" : strategies.ToString())}\n" +
+                   $"Система: {osName} (build {Environment.OSVersion.Version.Build}), {(Environment.Is64BitProcess ? "x64" : "x86")}\n" +
+                   $"Права администратора: {(IsAdministrator() ? "есть" : "нет")}";
+        }
+    }
 
     public async Task CheckUpdatesFromInfoAsync()
     {

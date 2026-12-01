@@ -105,7 +105,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,260,0">
                         <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource DangerBrush}"
                                    FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock Text="Приложение запущено без прав администратора — обход DPI не сможет перехватывать трафик."
+                        <TextBlock Text="Приложение запущено без прав администратора. обход DPI не сможет перехватывать трафик."
                                    Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </StackPanel>
                     <Button Content="Перезапустить от администратора" Style="{StaticResource GhostButton}"

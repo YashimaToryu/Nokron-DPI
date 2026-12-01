@@ -53,7 +53,7 @@
                              ToolTip="Например: https://rutracker.org  или  1.2.3.4:27015"/>
 
                     <local:InfoIcon Grid.Column="2" VerticalAlignment="Center"
-                                    InfoText="Вставьте адрес и нажмите «Подобрать». Для сайта проверяется реальный HTTPS-ответ, для игрового сервера — TCP-подключение (host:port). Приложение по очереди включает все стратегии, проверяет именно этот адрес, показывает список рабочих с временем отклика и включает самую быструю. Примеры: https://rutracker.org, discordsrv.com:443, 203.0.113.5:27015"/>
+                                    InfoText="Вставьте адрес и нажмите «Подобрать». Для сайта проверяется реальный HTTPS-ответ, для игрового сервера. TCP-подключение (host:port). Приложение по очереди включает все стратегии, проверяет именно этот адрес, показывает список рабочих с временем отклика и включает самую быструю. Примеры: https://rutracker.org, discordsrv.com:443, 203.0.113.5:27015"/>
 
                     <Button x:Name="TargetGo" Grid.Column="3" Content="Подобрать" Style="{StaticResource PrimaryButton}"
                             Height="36" Padding="18,0" Margin="10,0,0,0" VerticalAlignment="Center"

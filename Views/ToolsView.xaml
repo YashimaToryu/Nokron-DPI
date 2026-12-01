@@ -48,7 +48,7 @@
                     <WrapPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Обновить IPSet-лист" Style="{StaticResource GhostButton}" Click="UpdateIpset_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Загружает актуальный список IP-адресов и подсетей и сохраняет его в lists\ipset-all.txt, а прежнюю версию — в ipset-all.txt.backup. Помогает, когда часть сайтов перестала открываться: их адреса могли поменяться."/>
+                            <local:InfoIcon InfoText="Загружает актуальный список IP-адресов и подсетей и сохраняет его в lists\ipset-all.txt, а прежнюю версию. в ipset-all.txt.backup. Помогает, когда часть сайтов перестала открываться: их адреса могли поменяться."/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Обновить hosts" Style="{StaticResource GhostButton}" Click="UpdateHosts_Click" IsEnabled="{Binding ToolsEnabled}"/>
@@ -83,7 +83,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Удалить службу" Style="{StaticResource GhostButton}" Click="RemoveService_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Останавливает и удаляет службу nokron (sc stop + sc delete). Осторожно: если служба nokron была установлена другой сборкой nokron (например C:\nokron), будет удалена именно она — приложение предупредит об этом в журнале. Само приложение и файлы не удаляются. "/>
+                            <local:InfoIcon InfoText="Останавливает и удаляет службу nokron (sc stop + sc delete). Осторожно: если служба nokron была установлена другой сборкой nokron (например C:\nokron), будет удалена именно она. приложение предупредит об этом в журнале. Само приложение и файлы не удаляются. "/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Статус службы" Style="{StaticResource GhostButton}" Click="ServiceStatus_Click" IsEnabled="{Binding ToolsEnabled}"/>
@@ -105,15 +105,15 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Запустить тесты" Style="{StaticResource GhostButton}" Click="Tests_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Быстрый прогон только по целевым ресурсам (аналог «Run Tests»): 11 адресов Discord, YouTube, Google и Cloudflare — проверяет, что реально открывается при текущем подключении, и показывает время отклика."/>
+                            <local:InfoIcon InfoText="Быстрый прогон только по целевым ресурсам (аналог «Run Tests»): 11 адресов Discord, YouTube, Google и Cloudflare. проверяет, что реально открывается при текущем подключении, и показывает время отклика."/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Проверить обновления" Style="{StaticResource GhostButton}" Click="CheckUpdates_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Проверяет через GitHub, какая версия nokron выпущена последней, и сравнивает с версией вашего winws.exe. Ничего не скачивает и не заменяет — только сообщает результат. "/>
+                            <local:InfoIcon InfoText="Проверяет через GitHub, какая версия nokron выпущена последней, и сравнивает с версией вашего winws.exe. Ничего не скачивает и не заменяет. только сообщает результат. "/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Заменить активные фейки" Style="{StaticResource GhostButton}" Click="SwapFake_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Перебирает фейковые пакеты из папки bin (аналог «Replace active fakes»). Подменяет файлы ACTIVE_DISCORD_UDP.bin и ACTIVE_GAME_UDP.bin следующим кандидатом из bin\*.bin, сохраняя прежние как .bak. Помогает, когда стратегия перестала пробивать DPI — просто нажмите ещё раз и переподключитесь."/>
+                            <local:InfoIcon InfoText="Перебирает фейковые пакеты из папки bin (аналог «Replace active fakes»). Подменяет файлы ACTIVE_DISCORD_UDP.bin и ACTIVE_GAME_UDP.bin следующим кандидатом из bin\*.bin, сохраняя прежние как .bak. Помогает, когда стратегия перестала пробивать DPI. просто нажмите ещё раз и переподключитесь."/>
                         </StackPanel>
                     </WrapPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -127,7 +127,7 @@
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="Домены: обход и исключения" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBlock Text="Добавьте сайт в обход (применять nokron) или в исключения (не трогать — банки, госуслуги, локальные сервисы)."
+                    <TextBlock Text="Добавьте сайт в обход (применять nokron) или в исключения (не трогать. банки, госуслуги, локальные сервисы)."
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -156,7 +156,7 @@
                     <TextBlock Text="DNS" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <StackPanel Orientation="Horizontal">
                         <Button Content="Проверить DNS" Style="{StaticResource GhostButton}" Click="CheckDns_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                        <local:InfoIcon InfoText="Смотрит, какие DNS-серверы заданы в системе, резолвятся ли через них YouTube/Discord/Google и сравнивает с публичным DNS (Cloudflare 1.1.1.1 через DoH). Если системный DNS не отвечает, а публичный отвечает — это подмена DNS, и смена сервера на 1.1.1.1 или 8.8.8.8 решит проблему лучше любого обхода. Приложение само системные настройки не меняет."/>
+                        <local:InfoIcon InfoText="Смотрит, какие DNS-серверы заданы в системе, резолвятся ли через них YouTube/Discord/Google и сравнивает с публичным DNS (Cloudflare 1.1.1.1 через DoH). Если системный DNS не отвечает, а публичный отвечает. это подмена DNS, и смена сервера на 1.1.1.1 или 8.8.8.8 решит проблему лучше любого обхода. Приложение само системные настройки не меняет."/>
                     </StackPanel>
                     <TextBlock Text="{Binding DnsStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
                                TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -187,7 +187,7 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Сброс сети (первая помощь)" FontWeight="SemiBold"/>
-                        <local:InfoIcon InfoText="Когда «интернет вроде есть, но ничего не грузится» — чаще всего виноват замусоренный сетевой стек Windows, а не Nokron. Кнопка выполняет: очистку DNS-кэша, сброс сокетов (winsock), сброс стека TCP/IP и IPv6, снятие правил Nokron из брандмауэра и перезапуск сетевого адаптера. После сброса стека Windows часто требуется перезагрузка — это нормально. VPN и DNS вернутся к настройкам провайдера."/>
+                        <local:InfoIcon InfoText="Когда «интернет вроде есть, но ничего не грузится». чаще всего виноват замусоренный сетевой стек Windows, а не Nokron. Кнопка выполняет: очистку DNS-кэша, сброс сокетов (winsock), сброс стека TCP/IP и IPv6, снятие правил Nokron из брандмауэра и перезапуск сетевого адаптера. После сброса стека Windows часто требуется перезагрузка. это нормально. VPN и DNS вернутся к настройкам провайдера."/>
                     </StackPanel>
                     <TextBlock Text="Снимает хвосты правил Nokron и возвращает сетевые настройки к заводским. Может потребоваться перезагрузка."
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,8"/>
@@ -223,7 +223,7 @@
                     <TextBlock Text="Диагностика для отправки" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <Button Content="Собрать отчёт в архив" Style="{StaticResource PrimaryButton}" Click="Report_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                        <local:InfoIcon InfoText="Собирает в один zip: системную информацию (ОС, .NET, версия движка), результаты проверки целостности, найденные конфликты, текущие настройки, журнал и список стратегий. Файл кладётся в %LOCALAPPDATA%\Nokron\reports и открывается в проводнике — его можно сразу отправить разработчику."/>
+                        <local:InfoIcon InfoText="Собирает в один zip: системную информацию (ОС, .NET, версия движка), результаты проверки целостности, найденные конфликты, текущие настройки, журнал и список стратегий. Файл кладётся в %LOCALAPPDATA%\Nokron\reports и открывается в проводнике. его можно сразу отправить разработчику."/>
                     </StackPanel>
                     <TextBlock Text="История подключений (последние 60)" FontWeight="SemiBold" Margin="0,4,0,6"/>
                     <Border Background="#1E1813" CornerRadius="8" Padding="8" MaxHeight="140">

@@ -7,18 +7,18 @@
             <Grid Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="Игры" FontSize="22" FontWeight="Bold"/>
-                    <TextBlock Text="Выберите игру Steam — приложение включит нужный фильтр, найдёт серверы игры и подберёт стратегию"
+                    <TextBlock Text="Выберите игру Steam. приложение включит нужный фильтр, найдёт серверы игры и подберёт стратегию"
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <local:InfoIcon HorizontalAlignment="Right" VerticalAlignment="Top"
-                                InfoText="Как это работает: 1) приложение читает установленные игры Steam; 2) вы выбираете игру; 3) включается Game Filter (TCP+UDP 1024-65535); 4) если игра не запущена, она стартует через Steam, и приложение ждёт подключения к серверам; 5) если у игры есть TCP-адреса серверов (кроме 443 — это Steam CDN), по ним перебираются стратегии; 6) если игра общается только по UDP (Dark Souls III, кооператив, P2P) — автоматическая проверка невозможна, поэтому приложение включает специальный игровой профиль «ИГРЫ (Steam/DS3, без ipset)»: все порты 1024-65535, UDP fake + any-protocol, без привязки к ipset. После этого вход в онлайн проверяется в самой игре."/>
+                                InfoText="Как это работает: 1) приложение читает установленные игры Steam; 2) вы выбираете игру; 3) включается Game Filter (TCP+UDP 1024-65535); 4) если игра не запущена, она стартует через Steam, и приложение ждёт подключения к серверам; 5) если у игры есть TCP-адреса серверов (кроме 443. это Steam CDN), по ним перебираются стратегии; 6) если игра общается только по UDP (Dark Souls III, кооператив, P2P). автоматическая проверка невозможна, поэтому приложение включает специальный игровой профиль «ИГРЫ (Steam/DS3, без ipset)»: все порты 1024-65535, UDP fake + any-protocol, без привязки к ipset. После этого вход в онлайн проверяется в самой игре."/>
             </Grid>
 
             <Border Style="{StaticResource Card}" Margin="0,0,0,12" Background="#3A2124"
                     BorderBrush="{StaticResource DangerBrush}"
                     Visibility="{Binding VpnActive, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="⚠ Включён VPN — подбор стратегии будет неверным" FontWeight="SemiBold" FontSize="13"/>
+                    <TextBlock Text="⚠ Включён VPN. подбор стратегии будет неверным" FontWeight="SemiBold" FontSize="13"/>
                     <TextBlock Text="{Binding VpnText}" TextWrapping="Wrap" FontSize="11"
                                Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,6"/>
                     <CheckBox Content="Всё равно тестировать через VPN (результат будет ложным)"
@@ -58,7 +58,7 @@
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <CheckBox Content="Запускать игру автоматически, если она не запущена" IsChecked="{Binding AutoLaunchGame}" VerticalAlignment="Center"/>
-                        <local:InfoIcon InfoText="Если галочка стоит, при нажатии «Подобрать под игру» приложение само запустит игру через Steam и подождёт до 2,5 минут, пока она подключится к серверам. Если снять — игру нужно запустить самостоятельно и нажать «Подобрать под игру» ещё раз."/>
+                        <local:InfoIcon InfoText="Если галочка стоит, при нажатии «Подобрать под игру» приложение само запустит игру через Steam и подождёт до 2,5 минут, пока она подключится к серверам. Если снять. игру нужно запустить самостоятельно и нажать «Подобрать под игру» ещё раз."/>
                     </StackPanel>
 
                     <Border Background="#2A2118" BorderBrush="#6B4E1F" BorderThickness="1" CornerRadius="8"
@@ -108,7 +108,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="Матрица: стратегия → игра / YouTube / Discord" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Text="✓ — проверено и работает, ~ — UDP-путь живой, но серверы игры не проверялись (запустите игру и повторите), — — не работает."
+                    <TextBlock Text="✓. проверено и работает, ~. UDP-путь живой, но серверы игры не проверялись (запустите игру и повторите),.  не работает."
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8"/>
 
                     <Grid Margin="0,0,0,4">
@@ -152,7 +152,7 @@
                         </ScrollViewer>
                     </Border>
 
-                    <TextBlock Text="Пока пусто — выберите игру и нажмите «Подобрать под игру»."
+                    <TextBlock Text="Пока пусто. выберите игру и нажмите «Подобрать под игру»."
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,6,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">

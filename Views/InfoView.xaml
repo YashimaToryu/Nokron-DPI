@@ -3,45 +3,42 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Nokron.Views">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-        <StackPanel Margin="28,22,28,22" MaxWidth="900" HorizontalAlignment="Left">
+        <StackPanel Margin="28,22,28,22" MaxWidth="880" HorizontalAlignment="Left">
 
             <TextBlock Text="Информация" FontSize="22" FontWeight="Bold"/>
-            <TextBlock Text="Nokron DPI — что это и зачем нужно" Foreground="{StaticResource TextSecondaryBrush}"
+            <TextBlock Text="Что это за приложение и зачем оно нужно" Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="12" Margin="0,4,0,16"/>
 
-            <!-- Описание -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="О программе" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21"
-                               Text="Nokron DPI — рабочий стол-приложение для Windows, которое возвращает доступ к сайтам и сервисам, когда провайдер замедляет или блокирует соединения на уровне анализа трафика (DPI)."/>
-                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Margin="0,10,0,0"
-                               Text="Программа сама подбирает подходящий профиль обхода под вашего провайдера и под конкретную игру, маскирует имя сайта в TLS-рукопожатии, умеет переводить трафик с QUIC на TCP и держит сетевые настройки под контролем — с проверками и автоматическим откатом, если что-то пошло не так."/>
-                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Margin="0,10,0,0"
-                               Text="Ничего не требует настройки «руками»: нажали «Подключение» — программа подключилась. Для игр есть отдельный режим с безопасными профилями и автоподхватом портов запущенной игры."/>
+                               Text="Приложение возвращает доступ к сайтам и сервисам, когда провайдер замедляет или блокирует соединения."/>
+                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Margin="0,8,0,0"
+                               Text="Nokron сам подбирает рабочий профиль обхода под вашего провайдера и под конкретную игру, маскирует имя сайта при подключении, при необходимости переводит трафик с QUIC на TCP и следит за сетевыми настройками."/>
+                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Margin="0,8,0,0"
+                               Text="Настраивать вручную ничего не нужно. Нажали кнопку подключения и пользуетесь."/>
 
                     <TextBlock Text="Что умеет" FontWeight="SemiBold" Margin="0,14,0,6"/>
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" LineHeight="20"
-                               Text="• подбор стратегии по реальным замерам: доступность, задержка, стабильность&#10;• маскировка имени сайта (подмена SNI) с автоподбором донора&#10;• перевод QUIC на TCP для стабильного обхода&#10;• защищённый DNS с проверкой и откатом&#10;• игровой профиль: захват UDP-портов игры, жёсткие пороги потерь и джиттера&#10;• безопасный режим для игр с античитами&#10;• приоритет игровому трафику и лимит фоновым загрузкам&#10;• диагностика в один клик, отчёт в архив, сброс сети&#10;• история подключений, золотой профиль, автоматическое переключение при сбоях"/>
+                               Text="подбор стратегии по реальным замерам: доступность, задержка, стабильность&#10;маскировка имени сайта с автоподбором донора&#10;перевод QUIC на TCP для стабильного обхода&#10;защищённый DNS с проверкой и откатом&#10;игровой режим: захват портов игры, пороги потерь и джиттера&#10;безопасный режим для игр с античитами&#10;приоритет игровому трафику и лимит фоновым загрузкам&#10;диагностика, отчёт в архив, сброс сети&#10;история подключений и автопереключение при сбоях"/>
                 </StackPanel>
             </Border>
 
-            <!-- Обновления -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="Обновления" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <TextBlock Text="{Binding UpdateStatus}" FontSize="12" TextWrapping="Wrap"
                                Foreground="{StaticResource TextSecondaryBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Content="Проверить обновления" Style="{StaticResource PrimaryButton}"
+                        <Button Content="Проверить обновления" Style="{StaticResource GhostButton}"
                                 Click="CheckUpdates_Click"/>
-                        <Button Content="Открыть страницу релизов" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                        <Button Content="Страница релизов" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
                                 Click="OpenReleases_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Сведения о сборке -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="Сборка" FontWeight="SemiBold" Margin="0,0,0,8"/>
