@@ -4,14 +4,18 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using ZapretGUI.Services;
-using ZapretGUI.ViewModels;
+using Nokron.Services;
+using Nokron.ViewModels;
 
-namespace ZapretGUI;
+namespace Nokron;
 
 public partial class MainWindow : Window
 {
     private TrayService? _tray;
+    private bool _forceClose;
+    private HwndSource? _hwndSource;
+    private const int HotkeyId = 0x5A01;
+    private const int WmHotkey = 0x0312;
 
     public void MinimizeToTrayTest()
     {
@@ -22,7 +26,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = App.ViewModel;
-        SourceInitialized += (_, _) => ApplyDarkTitleBar();
+        SourceInitialized += (_, _) =>
+        {
+            ApplyDarkTitleBar();
+            RegisterHotkey();
+        };
         ApplyWindowBackground();
 
         if (App.ViewModel != null)
@@ -34,22 +42,117 @@ public partial class MainWindow : Window
         _tray = new TrayService(
             () => { Show(); WindowState = WindowState.Normal; Activate(); },
             () => { if (App.ViewModel != null) _ = App.ViewModel.ToggleAsync(); },
-            () => { System.Windows.Application.Current.Shutdown(); });
+            () => ExitApplication());
+
+        // Клик по иконке в панели задач должен разворачивать окно, а не сворачивать.
+        // Прячем в трей только при сворачивании, и всегда восстанавливаем состояние при активации.
+        Activated += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
+            if (!IsVisible) Show();
+            UpdateSidebar();
+        };
 
         if (App.ViewModel != null && App.ViewModel.MinimizeToTray)
-            StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
+            StateChanged += (_, _) =>
+            {
+                if (WindowState == WindowState.Minimized && IsActive)
+                    Hide();
+            };
 
         Closing += (_, e) =>
         {
+            if (_forceClose) return;
+
+            // настоящий выход: спрашиваем, если обход включён
+            if (App.ViewModel?.ConfirmOnExit == true && App.ViewModel.State == DpiState.Running)
+            {
+                var answer = System.Windows.MessageBox.Show(
+                    "Обход DPI сейчас включён. Выйти и остановить его?",
+                    "Nokron DPI", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                ExitApplication();
+                e.Cancel = true;
+                return;
+            }
+
             if (App.ViewModel?.MinimizeToTray == true)
             {
                 e.Cancel = true;
                 Hide();
             }
         };
+    }
 
-        Activated += (_, _) => UpdateSidebar();
-        UpdateSidebar();
+    /// <summary>Выход из приложения: останавливает winws и закрывает окно без переспроса.</summary>
+    public void ExitApplication()
+    {
+        if (_forceClose) return;
+        _forceClose = true;
+        try
+        {
+            App.ViewModel?.CancelAutoSelect();
+            App.ViewModel?.CancelTargetTest();
+            App.ViewModel?.CancelGameTest();
+        }
+        catch { }
+        UnregisterHotkey();
+        try { _tray?.Dispose(); } catch { }
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    // ---- глобальная горячая клавиша Ctrl+Alt+Z: вкл/выкл ----
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private void RegisterHotkey()
+    {
+        try
+        {
+            var helper = new WindowInteropHelper(this);
+            _hwndSource = HwndSource.FromHwnd(helper.Handle);
+            _hwndSource?.AddHook(HotkeyHook);
+            const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_NOREPEAT = 0x4000;
+            RegisterHotKey(helper.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x5A); // Z
+        }
+        catch { }
+    }
+
+    private void UnregisterHotkey()
+    {
+        try
+        {
+            var helper = new WindowInteropHelper(this);
+            UnregisterHotKey(helper.Handle, HotkeyId);
+        }
+        catch { }
+        try { _hwndSource?.RemoveHook(HotkeyHook); } catch { }
+    }
+
+    private IntPtr HotkeyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmHotkey && wParam.ToInt32() == HotkeyId)
+        {
+            handled = true;
+            if (App.ViewModel != null)
+            {
+                _ = App.ViewModel.ToggleAsync();
+                App.Tray?.Notify("Nokron DPI", App.ViewModel.State == DpiState.Running
+                    ? "Обход включён (Ctrl+Alt+Z)"
+                    : "Обход выключен (Ctrl+Alt+Z)");
+            }
+        }
+        return IntPtr.Zero;
     }
 
     private void ApplyWindowBackground()
@@ -62,7 +165,7 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    // ---- тёмная шапка окна (иначе Windows рисует белую полосу заголовка) ----
+    // ---- тёмная шапка окна ----
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
@@ -74,13 +177,13 @@ public partial class MainWindow : Window
             if (hwnd == IntPtr.Zero) return;
 
             int dark = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
-            int caption = 0x00121519;                               // COLORREF для #191512
-            DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int)); // DWMWA_CAPTION_COLOR
-            int text = 0x00DFEAF3;                                  // COLORREF для #F3EADF
-            DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));    // DWMWA_TEXT_COLOR
-            int border = 0x00231C17;                                // COLORREF для #231C17
-            DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));  // DWMWA_BORDER_COLOR
+            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
+            int caption = 0x00170F0D;
+            DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
+            int text = 0x00F8ECE9;
+            DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));
+            int border = 0x00272427;
+            DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
         }
         catch { }
     }
@@ -91,9 +194,10 @@ public partial class MainWindow : Window
         ViewConnect.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         ViewStrat.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ViewGames.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        ViewTools.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
-        ViewSettings.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
-        ViewLog.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        ViewQos.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        ViewTools.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+        ViewSettings.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        ViewLog.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSidebar();
     }
 
@@ -105,7 +209,7 @@ public partial class MainWindow : Window
 
     private void UpdateSidebar()
     {
-        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnTools, BtnSettings, BtnLog };
+        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnQos, BtnTools, BtnSettings, BtnLog };
         for (int i = 0; i < items.Length; i++)
             items[i].Style = (Style)FindResource(i == _currentIndex ? "SidebarItemActive" : "SidebarItem");
     }
@@ -123,7 +227,7 @@ public partial class MainWindow : Window
                 UseShellExecute = true,
             };
             Process.Start(psi);
-            System.Windows.Application.Current.Shutdown();
+            ExitApplication();
         }
         catch (Exception ex)
         {

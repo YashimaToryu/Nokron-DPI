@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public class AppSettings
 {
@@ -13,11 +13,21 @@ public class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public string CustomTarget { get; set; } = string.Empty;
+    public string PreScript { get; set; } = string.Empty;
+    public string PostScript { get; set; } = string.Empty;
+    public bool RunPreScript { get; set; }
+    public bool RunPostScript { get; set; }
+    public bool ConfirmOnExit { get; set; } = true;
+    public bool TestThroughVpn { get; set; }
+    public bool AutoFailover { get; set; }
+    public int QosThrottleMbps { get; set; } = 5;
+    public bool QosThrottleEnabled { get; set; } = true;
+    public bool QosReduceDesync { get; set; }
 }
 
 public static class SettingsStore
 {
-    private static string FilePath => Path.Combine(AppPaths.Root, "settings.json");
+    private static string FilePath => AppPaths.SettingsFile;
 
     public static AppSettings Load()
     {

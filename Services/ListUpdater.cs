@@ -7,16 +7,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 /// <summary>
-/// Обновление списков: ipset-лист (как «Update IPSet List» в оригинальном GUI)
+/// Обновление списков: ipset-лист (как «Update IPSet List» )
 /// и файл hosts (как «Update Hosts File»).
 /// </summary>
 public class ListUpdater
 {
-    public const string IpsetUrl = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/ipset-service.txt";
-    public const string HostsUrl = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/hosts";
+    public const string IpsetUrl = "https://raw.githubusercontent.com/Flowseal/nokron-discord-youtube/refs/heads/main/.service/ipset-service.txt";
+    public const string HostsUrl = "https://raw.githubusercontent.com/Flowseal/nokron-discord-youtube/refs/heads/main/.service/hosts";
 
     public Action<string> Log { get; set; } = _ => { };
 
@@ -25,7 +25,7 @@ public class ListUpdater
     {
         var c = new HttpClient(new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
         c.Timeout = TimeSpan.FromMinutes(2);
-        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ZapretGUI");
+        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Nokron");
         return c;
     }
 
@@ -89,7 +89,7 @@ public class ListUpdater
             catch (Exception ex) { Log($"[!] Не удалось сделать копию hosts: {ex.Message}"); }
 
             var banner = new StringBuilder();
-            banner.AppendLine("# ===== Zapret GUI hosts (обновлено " + DateTime.Now.ToString("u") + ") =====");
+            banner.AppendLine("# ===== Nokron DPI hosts (обновлено " + DateTime.Now.ToString("u") + ") =====");
             banner.AppendLine("# Источник: " + HostsUrl);
             banner.AppendLine("# Резервная копия прежнего файла: " + backup);
             banner.AppendLine();

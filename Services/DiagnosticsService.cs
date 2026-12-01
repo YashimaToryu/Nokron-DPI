@@ -9,7 +9,7 @@ using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public class DiagItem
 {
@@ -32,7 +32,7 @@ public class DiagnosticsReport
 }
 
 /// <summary>
-/// Диагностика (аналог «Run Diagnostics» / test zapret.ps1 в оригинальном GUI).
+/// Диагностика .
 /// </summary>
 public class DiagnosticsService
 {
@@ -62,8 +62,8 @@ public class DiagnosticsService
         "tunsafe", "protonvpn", "windscribe", "nekoray", "v2ray", "xray", "sing-box", "clash", "tgwsproxy"
     };
 
-    private readonly ZapretService _svc;
-    public DiagnosticsService(ZapretService svc) { _svc = svc; }
+    private readonly DpiService _svc;
+    public DiagnosticsService(DpiService svc) { _svc = svc; }
 
     public async Task<DiagnosticsReport> RunAsync(CancellationToken ct = default)
     {
@@ -163,13 +163,13 @@ public class DiagnosticsService
         // 5b. Служба zapret (может быть от другой установки)
         try
         {
-            var qc = await RunProcessAsync("sc.exe", "qc zapret");
+            var qc = await RunProcessAsync("sc.exe", "qc nokron");
             var pathLine = qc.Output.Split('\n')
                 .FirstOrDefault(l => l.TrimStart().StartsWith("BINARY_PATH_NAME", StringComparison.OrdinalIgnoreCase)
                                   || l.TrimStart().StartsWith("ПУТЬ_К_ДВОИЧНОМУ_ФАЙЛУ", StringComparison.OrdinalIgnoreCase));
             if (!qc.Ok || pathLine == null)
             {
-                r.Items.Add(new DiagItem { Label = "Служба zapret", Ok = true, Detail = "не установлена (обход запускается только из этого приложения)" });
+                r.Items.Add(new DiagItem { Label = "Служба nokron", Ok = true, Detail = "не установлена (обход запускается только из этого приложения)" });
             }
             else
             {
@@ -177,7 +177,7 @@ public class DiagnosticsService
                 var ours = path.Contains(baseDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
                 r.Items.Add(new DiagItem
                 {
-                    Label = "Служба zapret",
+                    Label = "Служба nokron",
                     Ok = ours,
                     Warning = !ours,
                     Detail = ours ? "установлена этим приложением: " + path
@@ -187,7 +187,7 @@ public class DiagnosticsService
         }
         catch (Exception ex)
         {
-            r.Items.Add(new DiagItem { Label = "Служба zapret", Ok = false, Detail = ex.Message });
+            r.Items.Add(new DiagItem { Label = "Служба nokron", Ok = false, Detail = ex.Message });
         }
 
         var conflicts = Conflicting

@@ -1,7 +1,7 @@
-<UserControl x:Class="ZapretGUI.Views.StrategiesView"
+<UserControl x:Class="Nokron.Views.StrategiesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:ZapretGUI.Views">
+             xmlns:local="clr-namespace:Nokron.Views">
     <Grid Margin="28,22,28,22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -140,7 +140,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Text="Стратегии не найдены. Положите .bat-файлы в папку strategies рядом с ZapretGUI.exe"
+                <TextBlock Text="Стратегии не найдены. Положите .bat-файлы в папку strategies рядом с Nokron.exe"
                            Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,40,0,0"
                            TextWrapping="Wrap" TextAlignment="Center">
                     <TextBlock.Style>

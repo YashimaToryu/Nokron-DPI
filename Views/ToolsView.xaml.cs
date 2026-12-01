@@ -1,7 +1,8 @@
 using System.Windows;
-using ZapretGUI.ViewModels;
+using Nokron.Services;
+using Nokron.ViewModels;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class ToolsView : System.Windows.Controls.UserControl
 {
@@ -26,4 +27,53 @@ public partial class ToolsView : System.Windows.Controls.UserControl
     private async void Tests_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RunTestsAsync(); }
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.CheckUpdatesAsync(); }
     private async void SwapFake_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.SwapFakeAsync(); }
+
+    private void AddInclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: false); }
+    private void AddExclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: true); }
+    private void RemoveDomain_Click(object sender, RoutedEventArgs e) { VM?.RemoveDomain(); }
+    private async void CheckDns_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.CheckDnsAsync(); }
+
+    private void TplYouTube_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("youtube"); }
+    private void TplDiscord_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("discord"); }
+    private void TplTwitch_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("twitch"); }
+    private void TplTelegram_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("telegram"); }
+    private void TplInstagram_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("instagram"); }
+    private void TplSteam_Click(object sender, RoutedEventArgs e) { VM?.AddTemplate("steam"); }
+
+    private void ExportLists_Click(object sender, RoutedEventArgs e)
+    {
+        if (VM == null) return;
+        var (ok, msg) = VM.ExportLists();
+        VM.ToolsStatus = msg;
+        VM.LogAdd($"[{DateTime.Now:HH:mm:ss}] {(ok ? "" : "[ERR] ")}{msg}");
+    }
+
+    private void ImportLists_Click(object sender, RoutedEventArgs e)
+    {
+        if (VM == null) return;
+        using var dlg = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Папка с list-general-user.txt и list-exclude-user.txt",
+            UseDescriptionForTitle = true,
+        };
+        if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        var (ok, msg) = VM.ImportLists(dlg.SelectedPath);
+        VM.ToolsStatus = msg;
+        VM.LogAdd($"[{DateTime.Now:HH:mm:ss}] {(ok ? "" : "[ERR] ")}{msg}");
+    }
+
+    private async void Integrity_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RunIntegrityAsync(); }
+    private async void Conflicts_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RunConflictCheckAsync(); }
+
+    private async void Report_Click(object sender, RoutedEventArgs e)
+    {
+        if (VM == null) return;
+        await VM.BuildReportAsync();
+        try
+        {
+            var dir = System.IO.Path.Combine(AppPaths.UserData, "reports");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch { }
+    }
 }

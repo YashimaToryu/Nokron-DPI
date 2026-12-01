@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public class GameEntry
 {

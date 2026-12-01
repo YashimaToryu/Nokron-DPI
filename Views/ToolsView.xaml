@@ -1,12 +1,12 @@
-<UserControl x:Class="ZapretGUI.Views.ToolsView"
+<UserControl x:Class="Nokron.Views.ToolsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:ZapretGUI.Views">
+             xmlns:local="clr-namespace:Nokron.Views">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="28,22,28,22">
             <StackPanel Margin="0,0,0,16">
                 <TextBlock Text="Инструменты" FontSize="22" FontWeight="Bold"/>
-                <TextBlock Text="Всё, что есть в консольном меню оригинального Zapret GUI: фильтры, обновление списков, hosts, служба, диагностика"
+                <TextBlock Text="Всё для управления обходом в одном месте: фильтры, списки, hosts, служба, диагностика"
                            Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
 
@@ -23,7 +23,7 @@
                             <ComboBoxItem Content="Только TCP"/>
                             <ComboBoxItem Content="Только UDP"/>
                         </ComboBox>
-                        <local:InfoIcon InfoText="Фильтр игрового трафика (аналог «Game Filter» в оригинальном меню). Добавляет в перехват широкий диапазон портов и профиль с --dpi-desync-any-protocol, чтобы обходился DPI не только для HTTP/TLS, но и для игр и голосовых чатов. Режимы: TCP и UDP / только TCP / только UDP. Включайте, если в играх не работает голосовой чат или соединение. Требует подключения заново."/>
+                        <local:InfoIcon InfoText="Фильтр игрового трафика. Добавляет в перехват широкий диапазон портов и профиль с --dpi-desync-any-protocol, чтобы обходился DPI не только для HTTP/TLS, но и для игр и голосовых чатов. Режимы: TCP и UDP / только TCP / только UDP. Включайте, если в играх не работает голосовой чат или соединение. Требует подключения заново."/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -31,7 +31,7 @@
                         <TextBox Width="140" Text="{Binding GameFilterTcpRange, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"/>
                         <TextBlock Text="Диапазон UDP" Width="110" VerticalAlignment="Center" Margin="16,0,0,0"/>
                         <TextBox Width="140" Text="{Binding GameFilterUdpRange, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"/>
-                        <local:InfoIcon InfoText="Диапазоны портов для Game Filter. По умолчанию 1024-65535 — как в оригинальном GUI. Можно сузить, например 1024-65535 или 27000-27100, чтобы фильтр не трогал лишний трафик."/>
+                        <local:InfoIcon InfoText="Диапазоны портов для Game Filter. По умолчанию 1024-65535. Можно сузить, например 1024-65535 или 27000-27100, чтобы фильтр не трогал лишний трафик."/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
@@ -48,11 +48,11 @@
                     <WrapPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Обновить IPSet-лист" Style="{StaticResource GhostButton}" Click="UpdateIpset_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Скачивает свежий ipset-лист (список IP-подсетей) с сервера списков и кладёт его в lists\ipset-all.txt, сохраняя прежний файл как ipset-all.txt.backup. Нужен, когда часть сайтов перестала открываться: их адреса могли измениться. Как «Update IPSet List» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Загружает актуальный список IP-адресов и подсетей и сохраняет его в lists\ipset-all.txt, а прежнюю версию — в ipset-all.txt.backup. Помогает, когда часть сайтов перестала открываться: их адреса могли поменяться."/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Обновить hosts" Style="{StaticResource GhostButton}" Click="UpdateHosts_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Скачивает свежий файл hosts и записывает его в системный C:\Windows\System32\drivers\etc\hosts. Прежний файл сохраняется рядом с приложением как hosts.backup_ДАТА. Требуются права администратора. Как «Update Hosts File» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Скачивает свежий файл hosts и записывает его в системный C:\Windows\System32\drivers\etc\hosts. Прежний файл сохраняется рядом с приложением как hosts.backup_ДАТА. Требуются права администратора."/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Показать списки" Style="{StaticResource GhostButton}" Click="ShowLists_Click" IsEnabled="{Binding ToolsEnabled}"/>
@@ -60,7 +60,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Открыть папку lists" Style="{StaticResource GhostButton}" Click="OpenLists_Click"/>
-                            <local:InfoIcon InfoText="Открывает в проводнике папку lists рядом с ZapretGUI.exe. Там лежат hostlist-файлы (list-general.txt, list-exclude.txt, list-google.txt) и ipset-лист ipset-all.txt. Свои домены удобно добавлять в list-general-user.txt."/>
+                            <local:InfoIcon InfoText="Открывает в проводнике папку lists рядом с Nokron.exe. Там лежат hostlist-файлы (list-general.txt, list-exclude.txt, list-google.txt) и ipset-лист ipset-all.txt. Свои домены удобно добавлять в list-general-user.txt."/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Открыть папку strategies" Style="{StaticResource GhostButton}" Click="OpenStrategies_Click"/>
@@ -79,15 +79,15 @@
                     <WrapPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Установить службу" Style="{StaticResource GhostButton}" Click="InstallService_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Ставит winws как службу Windows (sc create zapret) с текущими параметрами фильтров, чтобы обход DPI работал без открытого окна приложения и запускался вместе с системой. Требуются права администратора. Как «Install Service» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Ставит winws как службу Windows (sc create nokron) с текущими параметрами фильтров, чтобы обход DPI работал без открытого окна приложения и запускался вместе с системой. Требуются права администратора. "/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Удалить службу" Style="{StaticResource GhostButton}" Click="RemoveService_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Останавливает и удаляет службу zapret (sc stop + sc delete). Осторожно: если служба zapret была установлена другой сборкой zapret (например C:\zapret), будет удалена именно она — приложение предупредит об этом в журнале. Само приложение и файлы не удаляются. Как «Remove Services» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Останавливает и удаляет службу nokron (sc stop + sc delete). Осторожно: если служба nokron была установлена другой сборкой nokron (например C:\nokron), будет удалена именно она — приложение предупредит об этом в журнале. Само приложение и файлы не удаляются. "/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Статус службы" Style="{StaticResource GhostButton}" Click="ServiceStatus_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Показывает, установлена ли служба zapret и запущена ли она (sc query zapret). Как «Check Status» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Показывает, установлена ли служба nokron и запущена ли она (sc query nokron). "/>
                         </StackPanel>
                     </WrapPanel>
                     <TextBlock Text="{Binding ServiceStatusText}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
@@ -109,7 +109,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Проверить обновления" Style="{StaticResource GhostButton}" Click="CheckUpdates_Click" IsEnabled="{Binding ToolsEnabled}"/>
-                            <local:InfoIcon InfoText="Проверяет через GitHub, какая версия zapret выпущена последней, и сравнивает с версией вашего winws.exe. Ничего не скачивает и не заменяет — только сообщает результат. Как «Check for Updates» в оригинальном меню."/>
+                            <local:InfoIcon InfoText="Проверяет через GitHub, какая версия nokron выпущена последней, и сравнивает с версией вашего winws.exe. Ничего не скачивает и не заменяет — только сообщает результат. "/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
                             <Button Content="Заменить активные фейки" Style="{StaticResource GhostButton}" Click="SwapFake_Click" IsEnabled="{Binding ToolsEnabled}"/>
@@ -121,6 +121,108 @@
                         <local:InfoIcon InfoText="Аналог «Auto-Update Check». Если включено, при запуске приложения проверяется, не устарел ли ipset-лист, и в журнал пишется напоминание об обновлении. Сам файл без вашего нажатия не скачивается."/>
                     </StackPanel>
                     </StackPanel>
+            </Border>
+
+            <!-- Домены: белый и чёрный списки -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Домены: обход и исключения" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Добавьте сайт в обход (применять nokron) или в исключения (не трогать — банки, госуслуги, локальные сервисы)."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Height="34" VerticalContentAlignment="Center" Padding="10,0"
+                                 Text="{Binding DomainInput, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Например: rutracker.org"/>
+                        <Button Grid.Column="1" Content="В обход" Style="{StaticResource PrimaryButton}" Height="34" Padding="14,0"
+                                Margin="8,0,0,0" Click="AddInclude_Click" IsEnabled="{Binding CanEditDomain}"/>
+                        <Button Grid.Column="2" Content="В исключения" Style="{StaticResource GhostButton}" Height="34" Padding="14,0"
+                                Margin="8,0,0,0" Click="AddExclude_Click" IsEnabled="{Binding CanEditDomain}"/>
+                        <Button Grid.Column="3" Content="Удалить" Style="{StaticResource GhostButton}" Height="34" Padding="12,0"
+                                Margin="8,0,0,0" Click="RemoveDomain_Click" IsEnabled="{Binding CanEditDomain}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding ListCounts}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- DNS -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="DNS" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Проверить DNS" Style="{StaticResource GhostButton}" Click="CheckDns_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                        <local:InfoIcon InfoText="Смотрит, какие DNS-серверы заданы в системе, резолвятся ли через них YouTube/Discord/Google и сравнивает с публичным DNS (Cloudflare 1.1.1.1 через DoH). Если системный DNS не отвечает, а публичный отвечает — это подмена DNS, и смена сервера на 1.1.1.1 или 8.8.8.8 решит проблему лучше любого обхода. Приложение само системные настройки не меняет."/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DnsStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
+                               TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Шаблоны доменов и импорт/экспорт -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Шаблоны и импорт списков" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button Content="YouTube" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplYouTube_Click"/>
+                        <Button Content="Discord" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplDiscord_Click"/>
+                        <Button Content="Twitch" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplTwitch_Click"/>
+                        <Button Content="Telegram" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplTelegram_Click"/>
+                        <Button Content="Instagram" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplInstagram_Click"/>
+                        <Button Content="Steam" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="TplSteam_Click"/>
+                        <Button Content="Экспорт списков" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="ExportLists_Click"/>
+                        <Button Content="Импорт списков" Style="{StaticResource GhostButton}" Margin="0,0,8,8" Click="ImportLists_Click"/>
+                    </WrapPanel>
+                    <TextBlock Text="Один клик добавляет набор доменов сервиса в список обхода."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Целостность и конфликты -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Целостность и конфликты" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Проверить файлы" Style="{StaticResource GhostButton}" Click="Integrity_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Проверяет наличие winws.exe, cygwin1.dll, WinDivert.dll/.sys, ключевых списков, папок strategies и fakes, а также архитектуру winws.exe по PE-заголовку (должен быть x64) и подозрительно маленький размер (признак повреждения или обрезанной загрузки)."/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,10">
+                            <Button Content="Найти конфликты" Style="{StaticResource GhostButton}" Click="Conflicts_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                            <local:InfoIcon InfoText="Ищет другие обходчики DPI (GoodbyeDPI, nokron, ciadpi, byedpi) и чужие процессы winws, работающие службы nokron/windivert, активные VPN (WireGuard, Amnezia, Tailscale, OpenVPN) и записи для YouTube/Discord в системном hosts. Всё это может мешать обходу или подменять результат."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding IntegrityStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding ConflictStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Отчёт и история -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Диагностика для отправки" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Собрать отчёт в архив" Style="{StaticResource PrimaryButton}" Click="Report_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                        <local:InfoIcon InfoText="Собирает в один zip: системную информацию (ОС, .NET, версия движка), результаты проверки целостности, найденные конфликты, текущие настройки, журнал и список стратегий. Файл кладётся в %LOCALAPPDATA%\Nokron\reports и открывается в проводнике — его можно сразу отправить разработчику."/>
+                    </StackPanel>
+                    <TextBlock Text="История подключений (последние 60)" FontWeight="SemiBold" Margin="0,4,0,6"/>
+                    <Border Background="#1E1813" CornerRadius="8" Padding="8" MaxHeight="140">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding ConnectionHistory}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                    <TextBlock Text="{Binding HistoryStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,4,0,0"/>
+                </StackPanel>
             </Border>
 
             <Border Style="{StaticResource Card}">

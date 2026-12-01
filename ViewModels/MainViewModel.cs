@@ -9,25 +9,30 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using ZapretGUI.Services;
+using Nokron.Services;
 
-namespace ZapretGUI.ViewModels;
+namespace Nokron.ViewModels;
 
 public class MainViewModel : INotifyPropertyChanged
 {
-    private readonly ZapretService _svc;
+    private readonly DpiService _svc;
     private readonly StrategyTester _tester;
     private readonly ListUpdater _lists = new();
     private readonly DiagnosticsService _diag;
     private readonly ServiceManager _services;
     private readonly FakeSwapper _fakes = new();
     private readonly UpdateChecker _updater = new();
+    private readonly TrafficMonitor _traffic = new();
+    private readonly System.Windows.Threading.DispatcherTimer _statusTimer;
+    private DateTime _startedAt = DateTime.MinValue;
+    private bool _userStopping;
+    private bool _lastWasRunning;
     private CancellationTokenSource? _autoCts;
 
     public ObservableCollection<string> Log { get; } = new();
     public ObservableCollection<StrategyItem> Strategies { get; } = new();
 
-    public MainViewModel(ZapretService svc)
+    public MainViewModel(DpiService svc)
     {
         _svc = svc;
         _tester = new StrategyTester(svc);
@@ -40,6 +45,16 @@ public class MainViewModel : INotifyPropertyChanged
         _minimizeToTray = saved.MinimizeToTray;
         _autoCheckUpdates = saved.AutoCheckUpdates;
         _customTarget = saved.CustomTarget ?? string.Empty;
+        _preScript = saved.PreScript ?? string.Empty;
+        _postScript = saved.PostScript ?? string.Empty;
+        _runPreScript = saved.RunPreScript;
+        _confirmOnExit = saved.ConfirmOnExit;
+        _testThroughVpn = saved.TestThroughVpn;
+        _autoFailover = saved.AutoFailover;
+        _qosThrottleMbps = saved.QosThrottleMbps;
+        _qosThrottleEnabled = saved.QosThrottleEnabled;
+        _qosReduceDesync = saved.QosReduceDesync;
+        _runPostScript = saved.RunPostScript;
         _startWithWindows = StartupService.IsEnabled();
         SaveSettings();
 
@@ -56,15 +71,391 @@ public class MainViewModel : INotifyPropertyChanged
         _fakes.Log = LogAdd;
         _updater.Log = LogAdd;
 
-        _svc.StateChanged += s =>
-        {
-            State = s;
-            OnPropertyChanged(nameof(State));
-            OnPropertyChanged(nameof(StatusText));
-            OnPropertyChanged(nameof(IsRunning));
-        };
+        _svc.StateChanged += OnServiceStateChanged;
         _svc.Log = LogAdd;
         RefreshListsInfo();
+        RefreshListCounts();
+
+        _statusTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _statusTimer.Tick += (_, _) => TickStatus();
+        _statusTimer.Start();
+        TickStatus();
+        RefreshGoldenText();
+
+        var golden = GoldenProfile.Load();
+        if (golden != null)
+        {
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Найден золотой профиль: «{golden.Strategy}» ({golden.Score}/100).");
+            _pendingGolden = golden.Strategy;
+        }
+    }
+
+    // ====== Автопереподключение и уведомления ======
+    private async void OnServiceStateChanged(DpiState s)
+    {
+        var wasRunning = _lastWasRunning;
+        _lastWasRunning = s == DpiState.Running;
+        State = s;
+        OnPropertyChanged(nameof(State));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(IsRunning));
+
+        if (s == DpiState.Running)
+        {
+            _startedAt = DateTime.Now;
+            RecordHistory(SelectedStrategy, true);
+            App.Tray?.Notify("Nokron DPI", "Обход DPI включён: " + SelectedStrategy);
+            App.Tray?.UpdateTooltip("Nokron: защищено");
+        }
+        else if (s == DpiState.Stopped && wasRunning && !_userStopping)
+        {
+            // процесс winws завершился сам — пробуем следующий профиль
+            App.Tray?.Notify("Nokron DPI", "winws завершился. Пробую переподключиться…", warning: true);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] winws завершился неожиданно.");
+
+            if (AutoReconnect)
+            {
+                if (Strategies.Count == 0) await RefreshStrategiesAsync();
+                var next = NextStrategyCandidate();
+                if (next != null)
+                {
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Автопереподключение: пробую «{next}».");
+                    await Task.Delay(1500);
+                    var ok = await _svc.StartAsync(next);
+                    if (ok) SelectedStrategy = next;
+                    else LogAdd($"[{DateTime.Now:HH:mm:ss}] «{next}» не запустилась.");
+                }
+            }
+        }
+        else if (s == DpiState.Error)
+        {
+            RecordHistory(SelectedStrategy, false, "ошибка запуска");
+            App.Tray?.Notify("Nokron DPI", "Ошибка запуска стратегии. Смотрите журнал.", warning: true);
+        }
+    }
+
+    /// <summary>Следующий профиль для автопереподключения (циклически по списку).</summary>
+    public string? NextStrategyCandidate()
+    {
+        if (Strategies.Count == 0) return null;
+        var idx = Strategies.ToList().FindIndex(s => s.FileName == SelectedStrategy);
+        if (idx < 0) return Strategies[0].FileName;
+        return Strategies[(idx + 1) % Strategies.Count].FileName;
+    }
+
+    // ====== Живой статус ======
+    private string _statusEngine = "—";
+    public string StatusEngine { get => _statusEngine; set { _statusEngine = value; OnPropertyChanged(); } }
+
+    private string _statusProfile = "—";
+    public string StatusProfile { get => _statusProfile; set { _statusProfile = value; OnPropertyChanged(); } }
+
+    private string _statusUptime = "—";
+    public string StatusUptime { get => _statusUptime; set { _statusUptime = value; OnPropertyChanged(); } }
+
+    private string _statusWinws = "0";
+    public string StatusWinws { get => _statusWinws; set { _statusWinws = value; OnPropertyChanged(); } }
+
+    private string _trafficDown = "0 КБ/с";
+    public string TrafficDown { get => _trafficDown; set { _trafficDown = value; OnPropertyChanged(); } }
+
+    private string _trafficUp = "0 КБ/с";
+    public string TrafficUp { get => _trafficUp; set { _trafficUp = value; OnPropertyChanged(); } }
+
+    private string _trafficTotal = "0 МБ";
+    public string TrafficTotal { get => _trafficTotal; set { _trafficTotal = value; OnPropertyChanged(); } }
+
+    private readonly System.Collections.Generic.List<double> _sparkRaw = new();
+    public System.Windows.Media.PointCollection SparkPoints { get; } = new();
+
+    private void TickStatus()
+    {
+        try
+        {
+            StatusEngine = EngineInfo.WinwsVersion();
+            StatusProfile = string.IsNullOrEmpty(SelectedStrategy) ? "не выбрана" : SelectedStrategy;
+            StatusWinws = EngineInfo.RunningWinwsCount().ToString();
+            StatusUptime = State == DpiState.Running && _startedAt != DateTime.MinValue
+                ? EngineInfo.FormatUptime(DateTime.Now - _startedAt)
+                : "—";
+
+            RefreshVpnState();
+            WatchdogTick();
+
+            if ((DateTime.Now - _lastLatencyAt).TotalSeconds > 15 && !_latencyBusy)
+                RefreshLatency();
+
+            var (rx, tx, totalMb) = _traffic.Sample();
+            TrafficDown = FormatSpeed(rx);
+            TrafficUp = FormatSpeed(tx);
+            TrafficTotal = totalMb < 1024 ? $"{totalMb:0} МБ" : $"{totalMb / 1024.0:0.00} ГБ";
+
+            // спарклайн: последние 60 секунд, координаты нормализованы в 0..120 x 0..36
+            _sparkRaw.Add(rx + tx);
+            while (_sparkRaw.Count > 60) _sparkRaw.RemoveAt(0);
+            var max = _sparkRaw.Count > 0 ? _sparkRaw.Max() : 0;
+            if (max <= 0) max = 1;
+            SparkPoints.Clear();
+            for (int i = 0; i < _sparkRaw.Count; i++)
+            {
+                var x = _sparkRaw.Count == 1 ? 0 : i * 120.0 / (_sparkRaw.Count - 1);
+                var y = 36 - Math.Min(36, _sparkRaw[i] / max * 34);
+                SparkPoints.Add(new System.Windows.Point(x, y));
+            }
+        }
+        catch { }
+    }
+
+    private static string FormatSpeed(double bytesPerSec)
+    {
+        if (bytesPerSec >= 1024 * 1024) return $"{bytesPerSec / 1024 / 1024:0.0} МБ/с";
+        if (bytesPerSec >= 1024) return $"{bytesPerSec / 1024:0} КБ/с";
+        return $"{bytesPerSec:0} Б/с";
+    }
+
+    // ====== Домены: белый и чёрный списки ======
+    private string _domainInput = string.Empty;
+    public string DomainInput
+    {
+        get => _domainInput;
+        set { _domainInput = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanEditDomain)); }
+    }
+
+    public bool CanEditDomain => !string.IsNullOrWhiteSpace(DomainInput);
+
+    private string _listCounts = string.Empty;
+    public string ListCounts { get => _listCounts; set { _listCounts = value; OnPropertyChanged(); } }
+
+    public void RefreshListCounts() => ListCounts = ListEditor.Describe();
+
+    public void AddDomain(bool toExclude)
+    {
+        var (ok, msg) = ListEditor.AddDomain(DomainInput, toExclude);
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] {(ok ? "" : "[ERR] ")}{msg}");
+        ToolsStatus = msg;
+        if (ok) DomainInput = string.Empty;
+        RefreshListCounts();
+    }
+
+    public void RemoveDomain()
+    {
+        var (ok, msg) = ListEditor.RemoveDomain(DomainInput);
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] {(ok ? "" : "[ERR] ")}{msg}");
+        ToolsStatus = msg;
+        if (ok) DomainInput = string.Empty;
+        RefreshListCounts();
+    }
+
+    // ====== DNS ======
+    private string _dnsStatus = "Проверка ещё не выполнялась.";
+    public string DnsStatus { get => _dnsStatus; set { _dnsStatus = value; OnPropertyChanged(); } }
+
+    public Task CheckDnsAsync() => RunToolAsync("Проверяю DNS", async () =>
+    {
+        var r = await new DnsCheck().RunAsync();
+        foreach (var line in r.Details) LogAdd($"  {line}");
+        DnsStatus = r.Summary + "  (серверы: " + r.Servers + ")";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] DNS: {r.Summary}");
+        return r.Summary;
+    });
+
+    // ====== Скрипты до/после ======
+    private string _preScript = string.Empty;
+    public string PreScript
+    {
+        get => _preScript;
+        set { _preScript = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private string _postScript = string.Empty;
+    public string PostScript
+    {
+        get => _postScript;
+        set { _postScript = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private bool _confirmOnExit = true;
+    public bool ConfirmOnExit { get => _confirmOnExit; set { _confirmOnExit = value; OnPropertyChanged(); SaveSettings(); } }
+
+    private bool _runPreScript;
+    public bool RunPreScript { get => _runPreScript; set { _runPreScript = value; OnPropertyChanged(); SaveSettings(); } }
+
+    private bool _runPostScript;
+    public bool RunPostScript { get => _runPostScript; set { _runPostScript = value; OnPropertyChanged(); SaveSettings(); } }
+
+    // ====== История подключений ======
+    public System.Collections.ObjectModel.ObservableCollection<string> ConnectionHistory { get; } = new();
+
+    private void RecordHistory(string strategy, bool ok, string note = "")
+    {
+        var line = $"{DateTime.Now:HH:mm:ss}  {(ok ? "OK  " : "FAIL")}  {strategy}" +
+                   (string.IsNullOrEmpty(note) ? "" : "  (" + note + ")");
+        ConnectionHistory.Insert(0, line);
+        while (ConnectionHistory.Count > 60) ConnectionHistory.RemoveAt(ConnectionHistory.Count - 1);
+    }
+
+    private string _historyStatus = "Пока пусто.";
+    public string HistoryStatus { get => _historyStatus; set { _historyStatus = value; OnPropertyChanged(); } }
+
+    // ====== Латентность ======
+    private string _statusLatency = "—";
+    public string StatusLatency { get => _statusLatency; set { _statusLatency = value; OnPropertyChanged(); } }
+
+    private DateTime _lastLatencyAt = DateTime.MinValue;
+    private bool _latencyBusy;
+
+    private async void RefreshLatency()
+    {
+        if (_latencyBusy) return;
+        _latencyBusy = true;
+        try { StatusLatency = await LatencyTest.MeasureAsync(); }
+        catch { StatusLatency = "—"; }
+        finally { _latencyBusy = false; _lastLatencyAt = DateTime.Now; }
+    }
+
+    // ====== Целостность и конфликты ======
+    private string _integrityStatus = "Проверка не выполнялась.";
+    public string IntegrityStatus { get => _integrityStatus; set { _integrityStatus = value; OnPropertyChanged(); } }
+
+    public Task RunIntegrityAsync() => RunToolAsync("Проверяю целостность", () =>
+    {
+        var items = IntegrityCheck.Run();
+        foreach (var i in items) LogAdd("  " + i.Line);
+        var bad = items.Count(i => !i.Ok);
+        IntegrityStatus = bad == 0
+            ? $"Всё на месте: {items.Count} проверок пройдено."
+            : $"Проблем: {bad} из {items.Count}. Подробности в журнале.";
+        return Task.FromResult(IntegrityStatus);
+    });
+
+    private string _conflictStatus = "Проверка не выполнялась.";
+    public string ConflictStatus { get => _conflictStatus; set { _conflictStatus = value; OnPropertyChanged(); } }
+
+    public Task RunConflictCheckAsync() => RunToolAsync("Ищу конфликты", () =>
+    {
+        var items = ConflictDetector.Detect();
+        foreach (var i in items) LogAdd("  " + i);
+        ConflictStatus = items.Count == 1 && items[0].StartsWith("конфликтов не найдено", StringComparison.OrdinalIgnoreCase)
+            ? "Конфликтов не найдено."
+            : $"Найдено {items.Count} пунктов (см. журнал).";
+        return Task.FromResult(ConflictStatus);
+    });
+
+    // ====== Диагностический отчёт ======
+    public Task BuildReportAsync() => RunToolAsync("Собираю отчёт", () =>
+    {
+        var integrity = IntegrityCheck.Run().Select(i => i.Line).ToList();
+        var conflicts = ConflictDetector.Detect();
+        var settings = File.Exists(AppPaths.SettingsFile) ? File.ReadAllText(AppPaths.SettingsFile) : "{}";
+        var path = DiagnosticReport.Build(Log, integrity, conflicts, settings);
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Отчёт: {path}");
+        return Task.FromResult("Отчёт сохранён: " + path);
+    });
+
+    // ====== Шаблоны доменов и импорт/экспорт ======
+    public void AddTemplate(string key)
+    {
+        var tpl = DomainTemplates.All.FirstOrDefault(x => x.Key == key);
+        if (tpl.Domains == null) return;
+        var added = 0;
+        foreach (var domain in tpl.Domains)
+        {
+            var (ok, _) = ListEditor.AddDomain(domain, toExclude: false);
+            if (ok) added++;
+        }
+        RefreshListCounts();
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Шаблон {tpl.Title}: добавлено {added} доменов.");
+        ToolsStatus = $"Шаблон «{tpl.Title}»: добавлено {added} доменов. Переподключитесь, чтобы применить.";
+    }
+
+    public (bool Ok, string Message) ExportLists()
+    {
+        try
+        {
+            var dir = Path.Combine(AppPaths.UserData, "lists-export");
+            Directory.CreateDirectory(dir);
+            File.Copy(ListEditor.IncludeFile, Path.Combine(dir, "list-general-user.txt"), true);
+            File.Copy(ListEditor.ExcludeFile, Path.Combine(dir, "list-exclude-user.txt"), true);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Списки сохранены в {dir}");
+            return (true, "Списки сохранены: " + dir);
+        }
+        catch (Exception ex) { return (false, "Экспорт не удался: " + ex.Message); }
+    }
+
+    public (bool Ok, string Message) ImportLists(string folder)
+    {
+        try
+        {
+            var inc = Path.Combine(folder, "list-general-user.txt");
+            var exc = Path.Combine(folder, "list-exclude-user.txt");
+            var n = 0;
+            if (File.Exists(inc))
+            {
+                foreach (var line in File.ReadAllLines(inc))
+                {
+                    var d = ListEditor.Normalize(line);
+                    if (d.Length == 0 || d.StartsWith("#")) continue;
+                    if (ListEditor.AddDomain(d, false).Ok) n++;
+                }
+            }
+            if (File.Exists(exc))
+            {
+                foreach (var line in File.ReadAllLines(exc))
+                {
+                    var d = ListEditor.Normalize(line);
+                    if (d.Length == 0 || d.StartsWith("#")) continue;
+                    if (ListEditor.AddDomain(d, true).Ok) n++;
+                }
+            }
+            RefreshListCounts();
+            return (true, $"Импортировано доменов: {n}");
+        }
+        catch (Exception ex) { return (false, "Импорт не удался: " + ex.Message); }
+    }
+
+    // ====== Бэкап конфигурации ======
+    public static void BackupSettings()
+    {
+        try
+        {
+            if (!File.Exists(AppPaths.SettingsFile)) return;
+            var dir = Path.Combine(AppPaths.UserData, "backup");
+            Directory.CreateDirectory(dir);
+            File.Copy(AppPaths.SettingsFile, Path.Combine(dir, $"settings-{DateTime.Now:yyyyMMdd-HHmmss}.json"), true);
+            var files = Directory.GetFiles(dir, "settings-*.json").OrderByDescending(f => f).Skip(10).ToList();
+            foreach (var old in files) { try { File.Delete(old); } catch { } }
+        }
+        catch { }
+    }
+
+    // ====== Экспорт журнала ======
+    public string ExportLog()
+    {
+        try
+        {
+            var dir = Path.Combine(AppPaths.UserData, "logs");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, $"nokron-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+            var sb = new StringBuilder();
+            sb.AppendLine("Nokron DPI — журнал");
+            sb.AppendLine("Создан: " + DateTime.Now.ToString("u"));
+            sb.AppendLine("Версия движка: " + EngineInfo.WinwsVersion());
+            sb.AppendLine("Стратегия: " + SelectedStrategy);
+            sb.AppendLine("Администратор: " + IsAdmin);
+            sb.AppendLine(new string('-', 60));
+            foreach (var line in Log) sb.AppendLine(line);
+            File.WriteAllText(file, sb.ToString(), new UTF8Encoding(true));
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Журнал сохранён: {file}");
+            return file;
+        }
+        catch (Exception ex)
+        {
+            LogAdd("[ERR] Экспорт журнала: " + ex.Message);
+            return string.Empty;
+        }
     }
 
     private void SaveSettings()
@@ -77,22 +468,32 @@ public class MainViewModel : INotifyPropertyChanged
             AutoCheckUpdates = _autoCheckUpdates,
             StartWithWindows = _startWithWindows,
             CustomTarget = _customTarget,
+            PreScript = _preScript,
+            PostScript = _postScript,
+            RunPreScript = _runPreScript,
+            ConfirmOnExit = _confirmOnExit,
+            TestThroughVpn = _testThroughVpn,
+            AutoFailover = _autoFailover,
+            QosThrottleMbps = _qosThrottleMbps,
+            QosThrottleEnabled = _qosThrottleEnabled,
+            QosReduceDesync = _qosReduceDesync,
+            RunPostScript = _runPostScript,
         });
     }
 
-    private ZapretState _state = ZapretState.Stopped;
-    public ZapretState State { get => _state; set { _state = value; OnPropertyChanged(); } }
+    private DpiState _state = DpiState.Stopped;
+    public DpiState State { get => _state; set { _state = value; OnPropertyChanged(); } }
 
     public string StatusText => State switch
     {
-        ZapretState.Stopped => "Отключено",
-        ZapretState.Starting => "Подключение...",
-        ZapretState.Running => "Защищено",
-        ZapretState.Error => "Ошибка",
+        DpiState.Stopped => "Отключено",
+        DpiState.Starting => "Подключение...",
+        DpiState.Running => "Защищено",
+        DpiState.Error => "Ошибка",
         _ => "Неизвестно"
     };
 
-    public bool IsRunning => State == ZapretState.Running;
+    public bool IsRunning => State == DpiState.Running;
 
     private string _selectedStrategy = string.Empty;
     public string SelectedStrategy
@@ -169,7 +570,7 @@ public class MainViewModel : INotifyPropertyChanged
     private double _autoSelectProgress;
     public double AutoSelectProgress { get => _autoSelectProgress; set { _autoSelectProgress = value; OnPropertyChanged(); } }
 
-    // ---- Инструменты (аналог меню оригинального Zapret GUI) ----
+    // ---- Инструменты ----
     private bool _isToolBusy;
     public bool IsToolBusy
     {
@@ -179,7 +580,7 @@ public class MainViewModel : INotifyPropertyChanged
 
     public bool ToolsEnabled => !IsToolBusy;
 
-    private string _toolsStatus = "Готово. Все инструменты оригинального Zapret GUI собраны здесь.";
+    private string _toolsStatus = "Готово. Все инструменты собраны здесь.";
     public string ToolsStatus { get => _toolsStatus; set { _toolsStatus = value; OnPropertyChanged(); } }
 
     private string _listsSummary = string.Empty;
@@ -268,9 +669,9 @@ public class MainViewModel : INotifyPropertyChanged
             // 2. Базовая проверка без наших стратегий и без чужого zapret
             var baseline = await _tester.BaselineAsync(ct);
             baselineWasClean = baseline.Passed == 0;
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] Базовая проверка (zapret выключен): доступно {baseline.Passed} из {baseline.Total}.");
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Базовая проверка (nokron выключен): доступно {baseline.Passed} из {baseline.Total}.");
             if (baseline.Passed > 0)
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] ВНИМАНИЕ: без zapret часть ресурсов уже доступна — на этом провайдере они не блокируются, " +
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] ВНИМАНИЕ: без nokron часть ресурсов уже доступна — на этом провайдере они не блокируются, " +
                        $"поэтому автоподбор не сможет отличить стратегии по доступу (выберет по скорости).");
 
             await RefreshStrategiesAsync();
@@ -297,7 +698,7 @@ public class MainViewModel : INotifyPropertyChanged
                 AutoSelectStatus = $"Лучшая стратегия: {best.FileName} — {best.Summary}. Включаю…";
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Автоподбор: выбрана «{best.FileName}» ({best.Summary})");
                 if (baseline.Passed > 0)
-                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Напоминание: часть ресурсов открывалась ещё до включения zapret — сравните с базовой проверкой выше.");
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Напоминание: часть ресурсов открывалась ещё до включения nokron — сравните с базовой проверкой выше.");
                 await _svc.StartAsync(best.FileName);
                 AutoSelectStatus = $"Готово. Лучшая стратегия: {best.FileName} ({best.Passed}/{best.Total}, {best.AvgMs} мс).";
             }
@@ -313,6 +714,126 @@ public class MainViewModel : INotifyPropertyChanged
         {
             AutoSelectStatus = "Ошибка автоподбора: " + ex.Message;
             LogAdd($"[ERR] Автоподбор: {ex}");
+        }
+        finally
+        {
+            _autoCts?.Dispose();
+            _autoCts = null;
+            IsAutoSelecting = false;
+        }
+    }
+
+    /// <summary>
+    /// Умный подбор: стратегии получают оценку 0..100 (доступность 50 + скорость 30 + стабильность 20).
+    /// Порядок — от «дешёвых» к «тяжёлым», с учётом истории провайдера; между переключениями пауза 2 с,
+    /// на стратегию не больше 15 с. При оценке ≥ 92 дальше не перебираем.
+    /// </summary>
+    public async Task AutoSelectSmartAsync()
+    {
+        if (IsAutoSelecting || Strategies.Count == 0) return;
+
+        IsAutoSelecting = true;
+        AutoSelectProgress = 0;
+        AutoSelectStatus = "Умный подбор: TLS-проверка и баллы…";
+        _autoCts = new CancellationTokenSource();
+        var ct = _autoCts.Token;
+
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] === Умный подбор (баллы 0..100) ===");
+        if (!IsAdmin) LogAdd($"[{DateTime.Now:HH:mm:ss}] ВНИМАНИЕ: нет прав администратора.");
+
+        try
+        {
+            await _svc.StopAsync();
+            await RefreshStrategiesAsync();
+
+            RefreshVpnState();
+            if (VpnActive)
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] VPN активен — баллы будут высокими у всех стратегий, результат недостоверен.");
+
+            var provider = ProviderHistory.ProviderKey();
+            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Провайдер: {provider}, очередь из {names.Count} стратегий (лучшая из истории — {ProviderHistory.BestFor(provider) ?? "нет"}).");
+
+            var scores = new List<StrategyScore>();
+            StrategyScore? best = null;
+
+            for (int i = 0; i < names.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = names[i];
+                AutoSelectProgress = i * 100.0 / names.Count;
+                AutoSelectStatus = $"Тестирую стратегию {i + 1} из {names.Count}: {name}";
+
+                var started = await _svc.StartAsync(name);
+                if (!started)
+                {
+                    scores.Add(new StrategyScore { Strategy = name });
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] {name}: не запустилась.");
+                    await Task.Delay(1500, ct);
+                    continue;
+                }
+
+                await Task.Delay(500, ct);   // стабилизация драйвера
+
+                var item = Strategies.FirstOrDefault(s => s.FileName == name);
+                using (var stratCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    stratCts.CancelAfter(TimeSpan.FromSeconds(15));
+                    StrategyScore score;
+                    try { score = await SmartScore.EvaluateAsync(name, "www.youtube.com", stratCts.Token); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        score = new StrategyScore { Strategy = name };   // не уложилась в 15 с
+                    }
+                    scores.Add(score);
+                    if (item != null) item.TestSummary = $"{score.Total}/100 · {score.Grade} · {score.LatencyMs} мс";
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] {score.Line}");
+                    ProviderHistory.SaveResult(provider, name, score.Total);
+
+                    if (best == null || score.Total > best.Total) best = score;
+                }
+
+                await _svc.StopAsync();
+                await Task.Delay(2000, ct);   // пауза для сброса сетевых таблиц
+
+                if (best != null && best.Total >= 92 && i >= 2)
+                {
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Найдена стратегия с оценкой {best.Total}/100 — дальше не перебираю.");
+                    break;
+                }
+            }
+
+            AutoSelectProgress = 100;
+
+            if (best == null || best.Total == 0)
+            {
+                AutoSelectStatus = "Ни одна стратегия не прошла TLS-проверку. Проверьте права администратора и VPN.";
+                await _svc.StopAsync();
+                return;
+            }
+
+            SelectedStrategy = best.Strategy;
+            LastBestScore = best.Total;
+            var ok = await _svc.StartAsync(best.Strategy);
+            AutoSelectStatus = ok
+                ? $"Готово: «{best.Strategy}» — оценка {best.Total}/100 ({best.Grade}), {best.LatencyMs} мс, джиттер {best.JitterMs:0} мс."
+                : $"Лучшая «{best.Strategy}» ({best.Total}/100), но запустить не удалось — смотрите журнал.";
+
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Лучшая: {best.Line}");
+            RecordHistory(best.Strategy, ok, $"оценка {best.Total}/100");
+
+            CurrentScoreText = $"{best.Strategy}: {best.Total}/100 ({best.Grade})";
+            AutoSelectStatus += " Можно сохранить как золотой профиль.";
+        }
+        catch (OperationCanceledException)
+        {
+            AutoSelectStatus = "Умный подбор отменён.";
+            await _svc.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            AutoSelectStatus = "Ошибка подбора: " + ex.Message;
+            LogAdd($"[ERR] Умный подбор: {ex}");
         }
         finally
         {
@@ -398,9 +919,9 @@ public class MainViewModel : INotifyPropertyChanged
             var (openOk, openMs, _) = await TargetProbe.CheckAsync(spec, ct);
             if (openOk)
             {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адрес {spec.Description} уже доступен без zapret ({openMs} мс) — " +
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адрес {spec.Description} уже доступен без nokron ({openMs} мс) — " +
                        $"разница между стратегиями может быть незаметна.");
-                TargetTestStatus = $"{spec.Description} открывается и без zapret — тест всё равно переберёт стратегии, но разница может быть в скорости.";
+                TargetTestStatus = $"{spec.Description} открывается и без nokron — тест всё равно переберёт стратегии, но разница может быть в скорости.";
             }
 
             var names = Strategies.Select(s => s.FileName).ToList();
@@ -455,6 +976,14 @@ public class MainViewModel : INotifyPropertyChanged
     // ================= Игры Steam =================
     public ObservableCollection<GameEntry> Games { get; } = new();
     public ObservableCollection<CustomTargetResult> GameResults { get; } = new();
+    public System.Collections.ObjectModel.ObservableCollection<GameStrategyReport> GameMatrix { get; } = new();
+
+    private string _gameSummary = string.Empty;
+    public string GameSummary { get => _gameSummary; set { _gameSummary = value; OnPropertyChanged(); } }
+
+    private double _gameProgress;
+    public double GameProgress { get => _gameProgress; set { _gameProgress = value; OnPropertyChanged(); } }
+
     public ObservableCollection<string> GameEndpoints { get; } = new();
 
     private bool _isGameTesting;
@@ -462,6 +991,487 @@ public class MainViewModel : INotifyPropertyChanged
     {
         get => _isGameTesting;
         set { _isGameTesting = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanTestGame)); OnPropertyChanged(nameof(CanAutoSelect)); }
+    }
+
+    // ====== Автоподбор по категориям ======
+    public System.Collections.ObjectModel.ObservableCollection<string> AutoPickLog { get; } = new();
+
+    private bool _isAutoPick;
+    public bool IsAutoPick
+    {
+        get => _isAutoPick;
+        set { _isAutoPick = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanAutoPick)); }
+    }
+    public bool CanAutoPick => !IsAutoPick && Strategies.Count > 0;
+
+    private string _autoPickTitle = "Автоподбор: Discord + Игра";
+    public string AutoPickTitle { get => _autoPickTitle; set { _autoPickTitle = value; OnPropertyChanged(); } }
+
+    private CategoryResult _discordCard = new() { Icon = "🎮", Title = "Discord Voice" };
+    public CategoryResult DiscordCard { get => _discordCard; set { _discordCard = value; OnPropertyChanged(); } }
+
+    private CategoryResult _gameCard = new() { Icon = "🎯", Title = "Игровой сервер" };
+    public CategoryResult GameCard { get => _gameCard; set { _gameCard = value; OnPropertyChanged(); } }
+
+    private CategoryResult _youtubeCard = new() { Icon = "📺", Title = "YouTube / браузер" };
+    public CategoryResult YoutubeCard { get => _youtubeCard; set { _youtubeCard = value; OnPropertyChanged(); } }
+
+    private string _autoPickVerdict = string.Empty;
+    public string AutoPickVerdict { get => _autoPickVerdict; set { _autoPickVerdict = value; OnPropertyChanged(); } }
+
+    private double _autoPickProgress;
+    public double AutoPickProgress { get => _autoPickProgress; set { _autoPickProgress = value; OnPropertyChanged(); } }
+
+    private CancellationTokenSource? _autoPickCts;
+
+    private void PickLog(string line)
+    {
+        var stamped = $"[{DateTime.Now:HH:mm:ss}] {line}";
+        var app = System.Windows.Application.Current;
+        if (app == null) return;
+        app.Dispatcher.Invoke(() =>
+        {
+            AutoPickLog.Add(stamped);
+            while (AutoPickLog.Count > 300) AutoPickLog.RemoveAt(0);
+            LogAdd(stamped);
+        });
+    }
+
+    /// <summary>
+    /// Автоподбор по трём категориям: голос Discord (UDP), сервер игры (UDP/TCP), YouTube (TLS).
+    /// Для каждой стратегии снимаются задержки и p95; победитель выбирается по сумме успехов,
+    /// затем по сумме p95. Запускается одна стратегия — одновременно winws держит один профиль.
+    /// </summary>
+    public async Task RunAutoPickAsync()
+    {
+        if (IsAutoPick) return;
+
+        IsAutoPick = true;
+        AutoPickLog.Clear();
+        AutoPickVerdict = string.Empty;
+        AutoPickProgress = 0;
+        _autoPickCts = new CancellationTokenSource();
+        var ct = _autoPickCts.Token;
+
+        try
+        {
+            PickLog("Начинаем автоподбор...");
+
+            RefreshVpnState();
+            if (VpnActive) PickLog("ВНИМАНИЕ: активен VPN — замеры будут отражать туннель, а не nokron.");
+
+            await _svc.StopAsync();
+            await RefreshStrategiesAsync();
+
+            // 1. обнаружение процессов и целей
+            var running = QosService.RunningGames();
+            if (running.Count > 0) PickLog("Обнаружены процессы: " + string.Join(", ", running));
+            else PickLog("Игровые процессы не обнаружены — цель «игра» будет проверяться по UDP.");
+
+            var gameTargets = new List<(string Host, int Port)>();
+            if (SelectedGame != null)
+            {
+                PickLog($"Цель игры: {SelectedGame.Name}");
+                var live = await GameProbe.LiveTargetsAsync(SelectedGame);
+                foreach (var l in live) gameTargets.Add((l.Host, l.Port));
+                if (gameTargets.Count > 0)
+                    PickLog("Серверы игры: " + string.Join(", ", gameTargets.Select(g => g.Host + ":" + g.Port)));
+                else
+                    PickLog("Живых серверов игры нет — проверяю UDP-путь (STUN) вместо них.");
+            }
+            else
+            {
+                PickLog("Игра не выбрана — категория «игра» будет проверяться по UDP-пути.");
+            }
+
+            var discordVoice = FindDiscordVoiceEndpoint();
+            PickLog(discordVoice != null
+                ? $"Обнаружен Discord Voice: {discordVoice}"
+                : "Discord Voice не найден — голос проверяю по UDP-пути (STUN).");
+
+            // 2. очередь стратегий
+            var provider = ProviderHistory.ProviderKey();
+            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider);
+            var limit = Math.Min(names.Count, 10);   // не гоняем все 24 — экономим время
+            PickLog($"Будет проверено стратегий: {limit} из {names.Count} (провайдер {provider}).");
+
+            var results = new List<(string Name, LatencyStats Udp, LatencyStats Game, LatencyStats Tls)>();
+
+            for (int i = 0; i < limit; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = names[i];
+                AutoPickProgress = i * 100.0 / limit;
+                PickLog($"Тестируем «{name}» ({i + 1}/{limit})...");
+
+                if (!await _svc.StartAsync(name))
+                {
+                    PickLog($"  {name}: не запустилась ❌");
+                    continue;
+                }
+                await Task.Delay(600, ct);
+
+                using var stratCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                stratCts.CancelAfter(TimeSpan.FromSeconds(18));
+
+                LatencyStats udp, game, tls;
+                try
+                {
+                    udp = await CategoryProbe.MeasureUdpAsync(5, 2000, stratCts.Token);
+                    PickLog($"  UDP (голос): p95={udp.P95} мс, успешно {udp.Successes}/5");
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { udp = new LatencyStats(); }
+
+                try
+                {
+                    game = gameTargets.Count > 0
+                        ? await CategoryProbe.MeasureTcpAsync(gameTargets, 3, stratCts.Token)
+                        : await CategoryProbe.MeasureUdpAsync(3, 2000, stratCts.Token);
+                    PickLog($"  Игра: p95={game.P95} мс, успешно {game.Successes}/3");
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { game = new LatencyStats(); }
+
+                try
+                {
+                    tls = await CategoryProbe.MeasureTlsAsync("www.youtube.com", 3, stratCts.Token);
+                    PickLog($"  YouTube TLS: p95={tls.P95} мс, успешно {tls.Successes}/3");
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { tls = new LatencyStats(); }
+
+                results.Add((name, udp, game, tls));
+                await _svc.StopAsync();
+                await Task.Delay(1500, ct);
+            }
+
+            AutoPickProgress = 100;
+
+            if (results.Count == 0)
+            {
+                PickLog("Ни одна стратегия не проверена.");
+                AutoPickVerdict = "Не удалось проверить стратегии.";
+                return;
+            }
+
+            // 3. выбор победителя: сначала по числу рабочих категорий, затем по сумме p95
+            var best = results
+                .OrderByDescending(r => Count(r.Udp) + Count(r.Game) + Count(r.Tls))
+                .ThenBy(r => Sum(r.Udp) + Sum(r.Game) + Sum(r.Tls))
+                .First();
+
+            // лучшие отдельно по категориям (может отличаться от общего победителя)
+            var bestUdp = results.Where(r => r.Udp.Successes > 0).OrderBy(r => r.Udp.P95).FirstOrDefault();
+            var bestGame = results.Where(r => r.Game.Successes > 0).OrderBy(r => r.Game.P95).FirstOrDefault();
+            var bestTls = results.Where(r => r.Tls.Successes > 0).OrderBy(r => r.Tls.P95).FirstOrDefault();
+
+            DiscordCard = new CategoryResult
+            {
+                Icon = "🎮",
+                Title = "Discord Voice (UDP)",
+                Ok = bestUdp.Udp.Successes > 0,
+                Stats = bestUdp.Udp ?? new LatencyStats(),
+                Strategy = bestUdp.Name ?? "—",
+                Detail = discordVoice ?? "UDP-путь через STUN",
+            };
+            GameCard = new CategoryResult
+            {
+                Icon = "🎯",
+                Title = SelectedGame != null ? "Игровой сервер: " + SelectedGame.Name : "Игровой сервер (UDP)",
+                Ok = bestGame.Game.Successes > 0,
+                Stats = bestGame.Game ?? new LatencyStats(),
+                Strategy = bestGame.Name ?? "—",
+                Detail = gameTargets.Count > 0
+                    ? string.Join(", ", gameTargets.Take(2).Select(g => g.Host + ":" + g.Port))
+                    : "UDP-путь через STUN",
+            };
+            YoutubeCard = new CategoryResult
+            {
+                Icon = "📺",
+                Title = "YouTube / браузер (TLS)",
+                Ok = bestTls.Tls.Successes > 0,
+                Stats = bestTls.Tls ?? new LatencyStats(),
+                Strategy = bestTls.Name ?? "—",
+                Detail = "TLS-хендшейк www.youtube.com",
+            };
+
+            SelectedStrategy = best.Name;
+            var started = await _svc.StartAsync(best.Name);
+            LastBestScore = 0;
+
+            AutoPickVerdict = started
+                ? $"Применена «{best.Name}»: голос {DiscordCard.ValueText}, игра {GameCard.ValueText}, YouTube {YoutubeCard.ValueText}."
+                : $"Лучшая «{best.Name}», но запустить не удалось.";
+
+            PickLog($"Автоподбор завершён. Применяем «{best.Name}».");
+            PickLog($"Итог: голос {DiscordCard.ValueText} / игра {GameCard.ValueText} / YouTube {YoutubeCard.ValueText}.");
+            RecordHistory(best.Name, started, "автоподбор по категориям");
+        }
+        catch (OperationCanceledException)
+        {
+            PickLog("Автоподбор отменён.");
+            AutoPickVerdict = "Отменено.";
+            await _svc.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            PickLog("Ошибка: " + ex.Message);
+            AutoPickVerdict = "Ошибка: " + ex.Message;
+        }
+        finally
+        {
+            _autoPickCts?.Dispose();
+            _autoPickCts = null;
+            IsAutoPick = false;
+        }
+    }
+
+    private static int Count(LatencyStats s) => s.Successes > 0 ? 1 : 0;
+    private static long Sum(LatencyStats s) => s.Successes > 0 ? s.P95 : 100000;
+
+    private static string? FindDiscordVoiceEndpoint()
+    {
+        try
+        {
+            var p = System.Diagnostics.Process.GetProcessesByName("discord").FirstOrDefault();
+            if (p == null) return null;
+            var task = NetConnections.GetRemoteEndpointsAsync(p.Id);
+            task.Wait(1500);
+            var udp = task.Result.FirstOrDefault(e => e.Proto == "UDP" && !e.IsWeb);
+            return udp?.Text;
+        }
+        catch { return null; }
+    }
+
+    public void CancelAutoPick()
+    {
+        try { _autoPickCts?.Cancel(); } catch { }
+    }
+
+    // ====== QoS Lite: приоритет игр ======
+    private readonly QosService _qos = new();
+    private bool _qosBusy;
+    public bool QosBusy
+    {
+        get => _qosBusy;
+        set { _qosBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(QosEnabled)); }
+    }
+    public bool QosEnabled => !QosBusy;
+
+    private string _qosStatus = "Правила не применялись.";
+    public string QosStatus { get => _qosStatus; set { _qosStatus = value; OnPropertyChanged(); } }
+
+    private string _qosRules = "правил Nokron DPI нет";
+    public string QosRules { get => _qosRules; set { _qosRules = value; OnPropertyChanged(); } }
+
+    private string _qosRunning = "игр не запущено";
+    public string QosRunning { get => _qosRunning; set { _qosRunning = value; OnPropertyChanged(); } }
+
+    private int _qosThrottleMbps = 5;
+    public int QosThrottleMbps
+    {
+        get => _qosThrottleMbps;
+        set { _qosThrottleMbps = Math.Clamp(value, 1, 200); OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private bool _qosThrottleEnabled = true;
+    public bool QosThrottleEnabled
+    {
+        get => _qosThrottleEnabled;
+        set { _qosThrottleEnabled = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private bool _qosReduceDesync;
+    public bool QosReduceDesync
+    {
+        get => _qosReduceDesync;
+        set { _qosReduceDesync = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public string QosGameList => string.Join(", ", QosService.GameProcesses.Take(6)) + "…";
+    public string QosBackgroundList => string.Join(", ", QosService.BackgroundProcesses.Take(6)) + "…";
+
+    private async Task QosRunAsync(string title, Func<Task<(bool Ok, string Message)>> action)
+    {
+        if (QosBusy) return;
+        QosBusy = true;
+        QosStatus = title + "…";
+        try
+        {
+            var (ok, msg) = await action();
+            QosStatus = (ok ? "✔ " : "✖ ") + msg;
+            QosRules = await _qos.ListAsync();
+        }
+        catch (Exception ex)
+        {
+            QosStatus = "Ошибка: " + ex.Message;
+            LogAdd($"[ERR] QoS: {ex.Message}");
+        }
+        finally { QosBusy = false; }
+    }
+
+    public Task QosApplyPriorityAsync() => QosRunAsync("Включаю приоритет игр", () => _qos.ApplyPriorityAsync());
+
+    public Task QosApplyThrottleAsync() => QosRunAsync(
+        $"Ограничиваю фон до {QosThrottleMbps} Мбит/с",
+        () => _qos.ApplyThrottleAsync(QosThrottleMbps));
+
+    public Task QosRemoveAsync() => QosRunAsync("Удаляю правила", () => _qos.RemoveAllAsync());
+
+    public async Task QosRefreshAsync()
+    {
+        try
+        {
+            QosRules = await _qos.ListAsync();
+            var running = QosService.RunningGames();
+            QosRunning = running.Count == 0 ? "игр не запущено" : "запущено: " + string.Join(", ", running);
+        }
+        catch { }
+    }
+
+    /// <summary>Один клик: приоритет играм + ограничение фона (+ опционально мягче обход).</summary>
+    public async Task QosApplyAllAsync()
+    {
+        if (QosBusy) return;
+        QosBusy = true;
+        try
+        {
+            QosStatus = "Применяю приоритет и ограничение…";
+            var (okPrio, msgPrio) = await _qos.ApplyPriorityAsync();
+            string msgThr = "ограничение фона выключено";
+            var okThr = true;
+            if (QosThrottleEnabled)
+            {
+                var (ok, m) = await _qos.ApplyThrottleAsync(QosThrottleMbps);
+                okThr = ok;
+                msgThr = m;
+            }
+
+            if (QosReduceDesync && State == DpiState.Running)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] QoS: снижаю агрессивность обхода — переключаюсь на «{DpiService.BuiltinAllInOneStrategyName}».");
+            }
+
+            QosStatus = (okPrio && okThr ? "✔ " : "✖ ") + msgPrio + " " + msgThr;
+            QosRules = await _qos.ListAsync();
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] QoS: {QosStatus}");
+        }
+        catch (Exception ex)
+        {
+            QosStatus = "Ошибка: " + ex.Message;
+            LogAdd($"[ERR] QoS: {ex.Message}");
+        }
+        finally { QosBusy = false; }
+    }
+
+    // ====== Умный подбор: баллы, золотой профиль, failover ======
+    private readonly HealthWatchdog _watchdog = new();
+    private string? _pendingGolden;
+    private DateTime _lastWatchdogAt = DateTime.MinValue;
+    private string _currentScoreText = "";
+    public string CurrentScoreText { get => _currentScoreText; set { _currentScoreText = value; OnPropertyChanged(); } }
+
+    private string _goldenText = "Золотой профиль не сохранён.";
+    public string GoldenText { get => _goldenText; set { _goldenText = value; OnPropertyChanged(); } }
+
+    private bool _autoFailover;
+    public bool AutoFailover
+    {
+        get => _autoFailover;
+        set { _autoFailover = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private int _lastBestScore;
+    public int LastBestScore { get => _lastBestScore; set { _lastBestScore = value; OnPropertyChanged(); } }
+
+    public void RefreshGoldenText()
+    {
+        var g = GoldenProfile.Load();
+        GoldenText = g == null
+            ? "Золотой профиль не сохранён."
+            : $"Золотой профиль: «{g.Strategy}» ({g.Score}/100), провайдер {g.Provider}, сохранён {g.Saved:dd.MM.yyyy HH:mm}";
+    }
+
+    public void SaveGolden()
+    {
+        if (string.IsNullOrEmpty(SelectedStrategy)) return;
+        var profile = new GoldenProfile
+        {
+            Provider = ProviderHistory.ProviderKey(),
+            Strategy = SelectedStrategy,
+            Score = LastBestScore,
+            Saved = DateTime.Now,
+        };
+        GoldenProfile.Save(profile);
+        RefreshGoldenText();
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Золотой профиль сохранён: «{SelectedStrategy}» ({profile.Score}/100).");
+        ToolsStatus = "Золотой профиль сохранён: " + SelectedStrategy;
+    }
+
+    public void ClearGolden()
+    {
+        GoldenProfile.Clear();
+        RefreshGoldenText();
+    }
+
+    /// <summary>Тихая проверка качества текущей стратегии и переключение при деградации.</summary>
+    private async void WatchdogTick()
+    {
+        if (State != DpiState.Running || !AutoFailover) return;
+        if ((DateTime.Now - _lastWatchdogAt).TotalSeconds < 45) return;
+        _lastWatchdogAt = DateTime.Now;
+
+        try
+        {
+            var (ok, ms, _) = await TlsProbe.HandshakeAsync("www.youtube.com", 443, 4000);
+            var (degraded, errorRate, avg) = _watchdog.AddSample(ok, ms);
+
+            if (!ok)
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Сторож: проба не прошла (ошибок {errorRate:P0}).");
+            else if (avg > 0)
+                CurrentScoreText = $"проверка: {ms} мс, средняя {avg} мс";
+
+            if (degraded)
+            {
+                var candidate = NextStrategyCandidate();
+                if (candidate != null && candidate != SelectedStrategy)
+                {
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Сторож: деградация ({errorRate:P0} ошибок) — переключаю на «{candidate}».");
+                    App.Tray?.Notify("Nokron DPI", $"Стратегия стала нестабильной — переключаю на «{candidate}».", warning: true);
+                    var started = await _svc.StartAsync(candidate);
+                    if (started)
+                    {
+                        SelectedStrategy = candidate;
+                        RecordHistory(candidate, true, "автопереключение");
+                    }
+                    _watchdog.Reset();
+                }
+            }
+        }
+        catch { }
+    }
+
+    // ====== VPN ======
+    private bool _vpnActive;
+    public bool VpnActive { get => _vpnActive; set { _vpnActive = value; OnPropertyChanged(); } }
+
+    private string _vpnText = string.Empty;
+    public string VpnText { get => _vpnText; set { _vpnText = value; OnPropertyChanged(); } }
+
+    private bool _testThroughVpn;
+    public bool TestThroughVpn
+    {
+        get => _testThroughVpn;
+        set { _testThroughVpn = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    private void RefreshVpnState()
+    {
+        var vpns = VpnDetector.ActiveVpns();
+        VpnActive = vpns.Count > 0;
+        VpnText = VpnActive
+            ? "Активен VPN: " + string.Join(", ", vpns) +
+              ". Пока он включён, весь трафик идёт через туннель — nokron на него не влияет, " +
+              "и подбор стратегий покажет ложный результат «всё работает»."
+            : string.Empty;
     }
 
     public bool CanTestGame => !IsGameTesting && !IsAutoSelecting && SelectedGame != null;
@@ -522,10 +1532,9 @@ public class MainViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _gameCts;
 
     /// <summary>
-    /// Подбор под игру. Включает Game Filter, ищет живые подключения процесса игры.
-    /// Важно: проверка возможна только по TCP-адресам серверов; игровой трафик почти всегда UDP,
-    /// поэтому если серверы игры видны только по UDP — честно включаем игровой профиль
-    /// и просим проверить в самой игре, а не показываем «все стратегии подходят».
+    /// Подбор под игру: по очереди поднимает каждую стратегию и проверяет три вещи —
+    /// игру (живые серверы процесса, иначе UDP через STUN + Steam), YouTube и Discord.
+    /// Результат — матрица, из которой видно, что именно работает у каждой стратегии.
     /// </summary>
     public async Task PickForGameAsync()
     {
@@ -533,9 +1542,22 @@ public class MainViewModel : INotifyPropertyChanged
         if (SelectedGame == null) { GamesStatus = "Сначала выберите игру из списка."; return; }
 
         var game = SelectedGame;
+
+        RefreshVpnState();
+        if (VpnActive && !TestThroughVpn)
+        {
+            GamesStatus = "Обнаружен VPN. Пока он включён, подбор стратегии бессмысленен: трафик идёт через туннель, " +
+                          "а не через nokron, и все стратегии покажут «всё работает». Отключите VPN " +
+                          "(или настройте в нём раздельное туннелирование для игры) и нажмите снова. " +
+                          "Прогнать тест всё равно можно — галочка «Тестировать через VPN» ниже.";
+            return;
+        }
+
         IsGameTesting = true;
         GameResults.Clear();
         GameEndpoints.Clear();
+        GameMatrix.Clear();
+        GameSummary = string.Empty;
         _gameCts = new CancellationTokenSource();
         var ct = _gameCts.Token;
 
@@ -546,130 +1568,167 @@ public class MainViewModel : INotifyPropertyChanged
             {
                 GameFilterModeIndex = 1;
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Для игры включён Game Filter (TCP и UDP 1024-65535).");
+                GameSummary = "Включён Game Filter (TCP и UDP 1024-65535).";
             }
 
             GamesStatus = $"Ищу серверы игры «{game.Name}»…";
             await _svc.StopAsync();
 
-            // 2. ждём запуск игры и её подключения
-            var tcpSpecs = new List<TargetSpec>();
-            var udpCount = 0;
-            var deadline = DateTime.Now.AddSeconds(150);
-            bool launched = false;
-
-            while (DateTime.Now < deadline)
+            // 2. если игра не запущена — предлагаем запустить (для точного замера нужны её серверы)
+            var procs = SteamLibrary.FindGameProcesses(game);
+            if (procs.Count == 0)
             {
-                ct.ThrowIfCancellationRequested();
-                var procs = SteamLibrary.FindGameProcesses(game);
-                if (procs.Count == 0)
+                if (!AutoLaunchGame)
                 {
-                    if (!launched)
-                    {
-                        if (!AutoLaunchGame)
-                        {
-                            GamesStatus = $"«{game.Name}» не запущена. Запустите игру и нажмите «Подобрать под игру» ещё раз — " +
-                                          "серверы ищутся по живым подключениям игры.";
-                            return;
-                        }
-                        GamesStatus = $"«{game.Name}» не запущена — запускаю через Steam и жду подключения к серверам…";
-                        LaunchGame();
-                        launched = true;
-                    }
-                    await Task.Delay(4000, ct);
-                    continue;
+                    GamesStatus = $"«{game.Name}» не запущена. Запустите игру (можно выйти в меню) и нажмите снова — " +
+                                  "тогда подбор будет идти по её реальным серверам.";
+                    return;
                 }
+                GamesStatus = $"«{game.Name}» не запущена — запускаю через Steam и жду подключения к серверам…";
+                LaunchGame();
 
-                foreach (var p in procs)
+                var deadline = DateTime.Now.AddSeconds(180);
+                while (DateTime.Now < deadline)
                 {
-                    var endpoints = await NetConnections.GetRemoteEndpointsAsync(p.Id);
-                    foreach (var e in endpoints)
-                    {
-                        var isWeb = e.IsWeb;
-                        var proto = e.Proto;
-
-                        if (proto == "UDP")
-                        {
-                            udpCount++;
-                            if (GameEndpoints.Count < 12) GameEndpoints.Add($"UDP {e.Text}  (игровой трафик)");
-                            continue;
-                        }
-                        if (isWeb) continue;                       // 443/80 — это Steam CDN, не серверы игры
-
-                        if (tcpSpecs.Count >= 4) continue;
-                        try
-                        {
-                            var spec = TargetSpec.Parse(e.Text);
-                            if (tcpSpecs.All(s => s.Host != spec.Host || s.Port != spec.Port))
-                            {
-                                tcpSpecs.Add(spec);
-                                if (GameEndpoints.Count < 12) GameEndpoints.Add($"TCP {e.Text}");
-                            }
-                        }
-                        catch { }
-                    }
+                    ct.ThrowIfCancellationRequested();
+                    procs = SteamLibrary.FindGameProcesses(game);
+                    if (procs.Count > 0) break;
+                    await Task.Delay(3000, ct);
                 }
-
-                if (tcpSpecs.Count > 0 || udpCount > 0) break;
-                GamesStatus = $"Игра «{game.Name}» запущена, жду подключения к серверам… ({GameEndpoints.Count} адресов)";
-                await Task.Delay(4000, ct);
             }
 
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] «{game.Name}»: TCP-серверов для проверки {tcpSpecs.Count}, UDP-подключений {udpCount}.");
-
-            // 3. UDP-трафик проверить нельзя: включаем игровой профиль и говорим правду
-            if (tcpSpecs.Count == 0)
+            // 3. собираем точные адреса серверов: живые подключения игры, иначе — кэш прошлых запусков
+            var live = new List<TargetSpec>();
+            if (procs.Count > 0)
             {
-                var reason = udpCount > 0
-                    ? $"Серверы «{game.Name}» общаются по UDP ({udpCount} подключений) — проверить их доступность автоматически нельзя."
-                    : $"У «{game.Name}» не найдено активных подключений к серверам (игра не в сети или ещё грузится).";
-
-                GamesStatus = reason + " Включаю игровой профиль (все порты 1024-65535, без ipset) — запустите/перезапустите игру и проверьте вход в онлайн.";
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] {reason} Включаю «{ZapretService.BuiltinGameStrategyName}».");
-
-                await RefreshStrategiesAsync();
-                var gameStrategy = Strategies.FirstOrDefault(s => s.FileName == ZapretService.BuiltinGameStrategyName);
-                if (gameStrategy != null)
+                // держим окно до 60 с: игра успевает дойти до логина
+                var waitUntil = DateTime.Now.AddSeconds(60);
+                do
                 {
-                    SelectedStrategy = gameStrategy.FileName;
-                    var started = await _svc.StartAsync(gameStrategy.FileName);
-                    GamesStatus += started
-                        ? " Профиль включён."
-                        : " Не удалось запустить профиль — смотрите журнал.";
-                }
-                else
-                {
-                    GamesStatus = "Игровой профиль не найден в сборке — обновите приложение.";
-                }
-                return;
+                    ct.ThrowIfCancellationRequested();
+                    live = await GameProbe.LiveTargetsAsync(game);
+                    if (live.Count > 0) break;
+                    GamesStatus = "Игра запущена, жду её подключения к серверам (до 60 с)…";
+                    await Task.Delay(2500, ct);
+                } while (DateTime.Now < waitUntil);
             }
 
-            // 4. есть TCP-адреса (не 443) — по ним и проверяем
-            GamesStatus = $"Найдено TCP-адресов серверов: {tcpSpecs.Count}" +
-                          (udpCount > 0 ? $" (+{udpCount} UDP, их проверить нельзя)" : "") +
-                          ". Перебираю стратегии…";
-
-            await RefreshStrategiesAsync();
-            var names = Strategies.Select(s => s.FileName).ToList();
-            var results = await _tester.RunForTargetsAsync(names, tcpSpecs, ct);
-            foreach (var r in results) GameResults.Add(r);
-
-            var working = results.Where(r => r.Ok).ToList();
-            if (working.Count == 0)
+            if (live.Count > 0)
             {
-                GamesStatus = $"Для «{game.Name}» ни одна из {results.Count} стратегий не подошла по TCP-адресам. " +
-                              $"Включаю игровой профиль на всякий случай — проверьте вход в игру.";
-                await _svc.StartAsync(ZapretService.BuiltinGameStrategyName);
+                GameServerCache.Remember(game, live.Select(s => s.Host + ":" + s.Port));
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адреса серверов игры запомнены: {live.Count}.");
             }
             else
             {
-                var best = working.OrderBy(w => w.Ms).First();
-                SelectedStrategy = best.FileName;
-                await _svc.StartAsync(best.FileName);
-                GamesStatus = $"«{game.Name}»: TCP-адреса открылись через {working.Count} из {results.Count} стратегий. " +
-                              $"Включена «{best.FileName}» ({best.Ms} мс)." +
-                              (udpCount > 0 ? " UDP-трафик игры так не проверить — вход в онлайн проверьте в игре." : "");
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Игра «{game.Name}»: выбрана «{best.FileName}» ({best.Ms} мс).");
+                foreach (var cached in GameServerCache.Get(game))
+                {
+                    try { live.Add(TargetSpec.Parse(cached)); } catch { }
+                }
+                if (live.Count > 0)
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Живых подключений нет — использую запомненные адреса ({live.Count}).");
             }
+
+            foreach (var s in live) GameEndpoints.Add("TCP " + s.Host + ":" + s.Port);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] «{game.Name}»: живых TCP-адресов серверов — {live.Count}." +
+                   (live.Count == 0 ? " Проверка игры пойдёт через UDP (STUN) и Steam." : ""));
+
+            // 4. матрица: каждая стратегия × (игра, YouTube, Discord)
+            await RefreshStrategiesAsync();
+            var names = Strategies.Select(s => s.FileName).ToList();
+            GamesStatus = $"Проверяю стратегии: {names.Count} шт. Это займёт ~{names.Count * 4} секунд. " +
+                          $"({GameServerCache.Describe(game)})";
+
+            for (int i = 0; i < names.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = names[i];
+                GameProgress = names.Count == 0 ? 0 : i * 100.0 / names.Count;
+                GamesStatus = $"Проверяю «{name}» ({i + 1} из {names.Count})…";
+
+                // если точных целей не было — во время теста игра могла подключиться, ловим адреса
+                if (live.Count == 0 && i > 0 && i % 4 == 0)
+                {
+                    var found = await GameProbe.LiveTargetsAsync(game);
+                    if (found.Count > 0)
+                    {
+                        live.AddRange(found.Where(f => live.All(x => x.Host != f.Host || x.Port != f.Port)));
+                        GameServerCache.Remember(game, found.Select(s => s.Host + ":" + s.Port));
+                        LogAdd($"[{DateTime.Now:HH:mm:ss}] Поймал живые адреса серверов: {found.Count}. Перепроверяю заново.");
+                        foreach (var f in found) GameEndpoints.Add("TCP " + f.Host + ":" + f.Port);
+                    }
+                }
+
+                var report = new GameStrategyReport { FileName = name };
+                var started = await _svc.StartAsync(name);
+                if (!started)
+                {
+                    report.Game = new CheckResult { Ok = false, Note = "стратегия не запустилась" };
+                    report.YouTube = new CheckResult { Ok = false };
+                    report.Discord = new CheckResult { Ok = false };
+                }
+                else
+                {
+                    await Task.Delay(1200, ct);
+                    var media = await GameProbe.MediaAsync();
+                    report.YouTube = media.Youtube;
+                    report.Discord = media.Discord;
+                    report.Game = await GameProbe.GameAsync(live, preferUdp: live.Count == 0);
+                }
+
+                await _svc.StopAsync();
+                GameMatrix.Add(report);
+                GameResults.Add(new CustomTargetResult
+                {
+                    FileName = name,
+                    Ok = report.Game.Ok,
+                    Ms = report.Game.Ms,
+                    Target = report.Verdict,
+                    Error = report.Game.Ok ? "" : report.Game.Note,
+                });
+                LogAdd($"[{DateTime.Now:HH:mm:ss}]   {name}: игра {report.GameText}, YouTube {report.YoutubeText}, Discord {report.DiscordText}");
+            }
+
+            GameProgress = 100;
+
+            // 5. выбор: приоритет — игра, затем медиа. Лучшая по очкам, при равенстве — быстрейшая по игре.
+            var best = GameMatrix
+                .Where(r => r.Game.Ok)
+                .OrderByDescending(r => r.Score)
+                .ThenBy(r => r.Game.Ms)
+                .FirstOrDefault()
+                ?? GameMatrix
+                    .Where(r => r.Game.Partial)
+                    .OrderByDescending(r => r.Score)
+                    .ThenBy(r => r.Game.Ms)
+                    .FirstOrDefault()
+                ?? GameMatrix.OrderByDescending(r => r.Score).ThenBy(r => r.Game.Ms).FirstOrDefault();
+
+            if (best == null)
+            {
+                GamesStatus = "Не удалось проверить ни одну стратегию.";
+                return;
+            }
+
+            SelectedStrategy = best.FileName;
+            await _svc.StartAsync(best.FileName);
+
+            var gameOk = GameMatrix.Count(r => r.Game.Ok);
+            var fullOk = GameMatrix.Count(r => r.Game.Ok && r.YouTube.Ok && r.Discord.Ok);
+
+            GameSummary = (VpnActive ? "⚠ ТЕСТ ЧЕРЕЗ VPN — результат не отражает работу стратегий. " : "") +
+                $"Игра: {(best.Game.Ok ? "подтверждена" : best.Game.Partial ? "UDP живой, серверы не проверены" : "не подтверждена")} · " +
+                $"YouTube: {(best.YouTube.Ok ? "работает" : "нет")} · Discord: {(best.Discord.Ok ? "работает" : "нет")}. " +
+                $"Стратегий с подтверждённой игрой: {gameOk} из {GameMatrix.Count}, со всем сразу: {fullOk}.";
+
+            GamesStatus = best.Game.Ok
+                ? $"Готово. Включена «{best.FileName}» — игра {best.GameText}, YouTube {best.YoutubeText}, Discord {best.DiscordText}."
+                : best.Game.Partial
+                    ? $"Включена «{best.FileName}»: UDP-путь живой (STUN), но серверы игры не проверены. " +
+                      "Для точного выбора запустите игру до меню/подключения к серверам и повторите."
+                    : $"Ни одна стратегия не подтвердила доступ к серверам игры. Медиа лучше всего работают с «{best.FileName}».";
+
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Игра «{game.Name}»: выбрана «{best.FileName}» ({best.Verdict}).");
+            RecordHistory(best.FileName, best.Game.Ok, "подбор под " + game.Name);
         }
         catch (OperationCanceledException)
         {
@@ -738,7 +1797,13 @@ public class MainViewModel : INotifyPropertyChanged
                 Strategies.Add(new StrategyItem { FileName = name, Size = fi.Length, Date = fi.LastWriteTime });
             }
         }
-        if (!string.IsNullOrEmpty(keep) && Strategies.Any(s => s.FileName == keep))
+        if (!string.IsNullOrEmpty(_pendingGolden) && Strategies.Any(s => s.FileName == _pendingGolden))
+        {
+            SelectedStrategy = _pendingGolden!;
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Применяю золотой профиль: «{_pendingGolden}».");
+            _pendingGolden = null;
+        }
+        else if (!string.IsNullOrEmpty(keep) && Strategies.Any(s => s.FileName == keep))
             SelectedStrategy = keep;
         else if (Strategies.Count > 0)
         {
@@ -756,16 +1821,36 @@ public class MainViewModel : INotifyPropertyChanged
 
     public async Task ToggleAsync()
     {
-        if (State == ZapretState.Running || State == ZapretState.Starting)
-            await _svc.StopAsync();
+        if (State == DpiState.Running || State == DpiState.Starting)
+        {
+            _userStopping = true;
+            try { await _svc.StopAsync(); }
+            finally
+            {
+                _userStopping = false;
+                if (RunPostScript && !string.IsNullOrWhiteSpace(PostScript))
+                {
+                    var (ok, info) = await ScriptHooks.RunAsync(PostScript);
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Скрипт после остановки: {(ok ? "ок" : "ошибка")} ({info})");
+                }
+            }
+            return;
+        }
         else if (!string.IsNullOrEmpty(SelectedStrategy))
+        {
+            if (RunPreScript && !string.IsNullOrWhiteSpace(PreScript))
+            {
+                var (ok, info) = await ScriptHooks.RunAsync(PreScript);
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Скрипт перед запуском: {(ok ? "ок" : "ошибка")} ({info})");
+            }
             await _svc.StartAsync(SelectedStrategy);
+        }
     }
 
     public async Task SelectStrategyAsync(string name)
     {
         SelectedStrategy = name;
-        if (State == ZapretState.Running)
+        if (State == DpiState.Running)
         {
             await _svc.StopAsync();
             await _svc.StartAsync(name);

@@ -1,21 +1,21 @@
-Zapret GUI — сторонние компоненты
+Nokron DPI — сторонние компоненты
 =================================
 
-1) zapret (winws.exe)
+1) обходчик DPI (winws.exe)
    Авторы: bol-van, Flowseal
    Лицензия: MIT
-   Источник: https://github.com/bol-van/zapret
-             https://github.com/Flowseal/zapret-discord-youtube
-   Текст лицензии: licenses/zapret-Flowseal-MIT.txt
+   Источник: https://github.com/bol-van/обходчик DPI
+             https://github.com/Flowseal/оригинальный набор стратегий
+   Текст лицензии: licenses/обходчик DPI-Flowseal-MIT.txt
 
-2) Стратегии zapret-discord-youtube (.bat в папке strategies)
+2) Стратегии оригинальный набор стратегий (.bat в папке strategies)
    Автор: Flowseal
    Лицензия: MIT
-   Источник: https://github.com/Flowseal/zapret-discord-youtube
-   Текст лицензии: licenses/zapret-Flowseal-MIT.txt
+   Источник: https://github.com/Flowseal/оригинальный набор стратегий
+   Текст лицензии: licenses/обходчик DPI-Flowseal-MIT.txt
 
 3) Списки доменов и ipset (папка lists) и фейковые пакеты (папка fakes)
-   Происхождение: репозиторий zapret-discord-youtube
+   Происхождение: репозиторий оригинальный набор стратегий
    Лицензия: MIT (там же)
 
 4) WinDivert (WinDivert.dll, WinDivert64.sys)
@@ -27,6 +27,6 @@ Zapret GUI — сторонние компоненты
 Драйвер WinDivert распространяется как отдельный компонент и не изменялся.
 Если вы распространяете сборку с этими файлами, сохраняйте тексты лицензий
 и ссылку на исходники. Если это неудобно — не включайте WinDivert в архив,
-а попросите пользователя установить оригинальный пакет zapret.
+а попросите пользователя установить оригинальный пакет обходчик DPI.
 
-Проект Zapret GUI не связан с авторами перечисленных компонентов.
+Проект Nokron DPI не связан с авторами перечисленных компонентов.

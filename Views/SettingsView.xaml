@@ -1,11 +1,24 @@
-<UserControl x:Class="ZapretGUI.Views.SettingsView"
+<UserControl x:Class="Nokron.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:ZapretGUI.Views">
+             xmlns:local="clr-namespace:Nokron.Views">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
         <StackPanel Margin="28,24,28,24">
             <TextBlock Text="Настройки" FontSize="22" FontWeight="Bold"/>
             <TextBlock Text="Параметры работы приложения" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,18"/>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Золотой профиль" FontWeight="SemiBold"/>
+                    <TextBlock Text="Проверенная комбинация для вашего провайдера: применяется сразу при запуске."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding GoldenText}" FontSize="12" Foreground="{StaticResource AccentSoftBrush}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Сохранить текущую" Style="{StaticResource PrimaryButton}" Click="SaveGolden_Click"/>
+                        <Button Content="Удалить" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="ClearGolden_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>
@@ -14,14 +27,38 @@
                     <CheckBox Content="Сворачивать в трей при закрытии" IsChecked="{Binding MinimizeToTray}"/>
                     <CheckBox Content="Автопереподключение при обрыве" IsChecked="{Binding AutoReconnect}"/>
                     <CheckBox Content="Проверять свежесть списков при запуске" IsChecked="{Binding AutoCheckUpdates}"/>
+                    <CheckBox Content="Спрашивать подтверждение при выходе, если обход включён" IsChecked="{Binding ConfirmOnExit}"/>
+                    <CheckBox Content="Автоматически переключать стратегию при сбоях" IsChecked="{Binding AutoFailover}"/>
                 </StackPanel>
             </Border>
 
+
+
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="Маскот" FontWeight="SemiBold"/>
-                    <TextBlock Text="В левом нижнем углу — анимированный глаз из переливающегося кода: поток символов внутри контура, бегущий блик, движение зрачка и моргание. Настроек не требует."
-                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Скрипты до и после" FontWeight="SemiBold"/>
+                    <TextBlock Text="Свой .bat/.cmd: очистка DNS-кэша, перезапуск адаптера и т.п."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap"/>
+
+                    <CheckBox Content="Выполнять перед включением обхода" IsChecked="{Binding RunPreScript}" Margin="0,0,0,4"/>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding PreScript, UpdateSourceTrigger=PropertyChanged}" Height="32" VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="BrowsePre_Click"/>
+                    </Grid>
+
+                    <CheckBox Content="Выполнять после остановки обхода" IsChecked="{Binding RunPostScript}" Margin="0,0,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding PostScript, UpdateSourceTrigger=PropertyChanged}" Height="32" VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="BrowsePost_Click"/>
+                    </Grid>
                 </StackPanel>
             </Border>
 

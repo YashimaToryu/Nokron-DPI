@@ -1,7 +1,7 @@
-<UserControl x:Class="ZapretGUI.Views.GamesView"
+<UserControl x:Class="Nokron.Views.GamesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:ZapretGUI.Views">
+             xmlns:local="clr-namespace:Nokron.Views">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
         <StackPanel Margin="28,22,28,22">
             <Grid Margin="0,0,0,14">
@@ -13,6 +13,18 @@
                 <local:InfoIcon HorizontalAlignment="Right" VerticalAlignment="Top"
                                 InfoText="Как это работает: 1) приложение читает установленные игры Steam; 2) вы выбираете игру; 3) включается Game Filter (TCP+UDP 1024-65535); 4) если игра не запущена, она стартует через Steam, и приложение ждёт подключения к серверам; 5) если у игры есть TCP-адреса серверов (кроме 443 — это Steam CDN), по ним перебираются стратегии; 6) если игра общается только по UDP (Dark Souls III, кооператив, P2P) — автоматическая проверка невозможна, поэтому приложение включает специальный игровой профиль «ИГРЫ (Steam/DS3, без ipset)»: все порты 1024-65535, UDP fake + any-protocol, без привязки к ipset. После этого вход в онлайн проверяется в самой игре."/>
             </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Background="#3A2124"
+                    BorderBrush="{StaticResource DangerBrush}"
+                    Visibility="{Binding VpnActive, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="⚠ Включён VPN — подбор стратегии будет неверным" FontWeight="SemiBold" FontSize="13"/>
+                    <TextBlock Text="{Binding VpnText}" TextWrapping="Wrap" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,6"/>
+                    <CheckBox Content="Всё равно тестировать через VPN (результат будет ложным)"
+                              IsChecked="{Binding TestThroughVpn}"/>
+                </StackPanel>
+            </Border>
 
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
@@ -32,11 +44,11 @@
                         <ComboBox Grid.Column="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center"
                                   ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
                                   DisplayMemberPath="Display"/>
-                        <Button Grid.Column="1" Content="Запустить игру" Style="{StaticResource GhostButton}" Height="36" Padding="14,0"
+                        <Button Grid.Column="1" Content="Запустить игру" Style="{StaticResource GhostButton}" Height="40" Padding="22,0"
                                 Margin="8,0,0,0" VerticalAlignment="Center" Click="Launch_Click"/>
-                        <Button Grid.Column="2" Content="Подобрать под игру" Style="{StaticResource PrimaryButton}" Height="36" Padding="18,0"
+                        <Button Grid.Column="2" Content="Подобрать под игру" Style="{StaticResource PrimaryButton}" Height="40" Padding="24,0"
                                 Margin="8,0,0,0" VerticalAlignment="Center" Click="Pick_Click" IsEnabled="{Binding CanTestGame}"/>
-                        <Button Grid.Column="3" Content="Отмена" Style="{StaticResource GhostButton}" Height="36" Padding="14,0"
+                        <Button Grid.Column="3" Content="Отмена" Style="{StaticResource GhostButton}" Height="40" Padding="22,0"
                                 Margin="8,0,0,0" VerticalAlignment="Center" Click="Cancel_Click"
                                 Visibility="{Binding IsGameTesting, Converter={StaticResource BoolToVis}}"/>
                     </Grid>
@@ -50,9 +62,11 @@
                     </StackPanel>
 
                     <TextBlock Text="{Binding GamesStatus}" TextWrapping="Wrap" FontSize="13" Margin="0,10,0,0"/>
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding AutoSelectProgress, Mode=OneWay}"
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding GameProgress, Mode=OneWay}"
                                  Background="#1E1813" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,8,0,0"
                                  Visibility="{Binding IsGameTesting, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="{Binding GameSummary}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
                 </StackPanel>
             </Border>
 
@@ -73,38 +87,64 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="Результаты перебора стратегий" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Матрица: стратегия → игра / YouTube / Discord" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="✓ — проверено и работает, ~ — UDP-путь живой, но серверы игры не проверялись (запустите игру и повторите), — — не работает."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8"/>
+
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="170"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Стратегия" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="1" Text="Игра" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="YouTube" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="Discord" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="Итог" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Right"/>
+                    </Grid>
+
+                    <Border Background="#1E1813" CornerRadius="8" Padding="8" MaxHeight="260">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding GameMatrix}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="170"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding FileName}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding GameText}" FontSize="11" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding YoutubeText}" FontSize="11" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding DiscordText}" FontSize="11" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding Verdict}" FontSize="11" HorizontalAlignment="Right"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
                     <TextBlock Text="Пока пусто — выберите игру и нажмите «Подобрать под игру»."
-                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12">
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,6,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding GameResults.Count}" Value="0">
+                                    <DataTrigger Binding="{Binding GameMatrix.Count}" Value="0">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <ItemsControl ItemsSource="{Binding GameResults}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Line}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Ok}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
                 </StackPanel>
             </Border>
         </StackPanel>
