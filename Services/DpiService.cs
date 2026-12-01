@@ -79,6 +79,7 @@ public class DpiService
     };
 
     public bool IsBuiltin(string name) => BuiltinStrategies.Any(b => b.Name == name);
+    public IEnumerable<string> AllBuiltinNames() => BuiltinStrategies.Select(b => b.Name);
 
     /// <summary>Состояние может меняться из потока завершения процесса — уведомляем UI-поток.</summary>
     private void RaiseState(DpiState state)

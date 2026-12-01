@@ -77,6 +77,52 @@ public static class TlsProbe
 /// Умный подбор: баллы 0..100, серия проверок для стабильности и джиттера,
 /// сортировка по «дешевизне», пауза между переключениями, обучение по провайдеру.
 /// </summary>
+/// <summary>
+/// Особенности конкретных провайдеров: какие профили у них обычно срабатывают.
+/// Учитывается автоматически при умном подборе и в подсказках.
+/// </summary>
+public static class ProviderProfile
+{
+    public class Preset
+    {
+        public string Key { get; init; } = string.Empty;
+        public string[] Preferred { get; init; } = Array.Empty<string>();
+        public string Note { get; init; } = string.Empty;
+    }
+
+    private static readonly Preset[] Presets =
+    {
+        new Preset
+        {
+            Key = "югтранс",
+            Preferred = new[]
+            {
+                "general (ALT).bat",
+                "general (ALT4).bat",
+                "general (FAKE TLS AUTO).bat",
+                "general (FAKE TLS AUTO ALT).bat",
+                "general (SIMPLE FAKE ALT).bat",
+                DpiService.BuiltinSniStrategyName,
+            },
+            Note = "ЮгТранс: обычно режет по SNI и душит YouTube. Лучше заходят профили с fake TLS и подменой SNI, " +
+                   "QUIC стоит перевести на TCP.",
+        },
+        new Preset
+        {
+            Key = "крымтелеком",
+            Preferred = new[] { "general (ALT).bat", "general (SIMPLE FAKE).bat", DpiService.BuiltinSniStrategyName },
+            Note = "Крымтелеком: помогает fake TLS и подмена SNI, дробление по позиции 1.",
+        },
+    };
+
+    public static Preset? For(string? providerKey)
+    {
+        if (string.IsNullOrWhiteSpace(providerKey)) return null;
+        var key = providerKey.ToLowerInvariant();
+        return Presets.FirstOrDefault(p => key.Contains(p.Key, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
 public static class SmartScore
 {
     public const int Probes = 5;
@@ -130,6 +176,14 @@ public static class SmartScore
         var list = strategies.ToList();
         var history = ProviderHistory.Get(providerKey);
         var result = new List<string>();
+
+        // профили, которые обычно работают у этого провайдера, идут первыми
+        var preset = ProviderProfile.For(providerKey);
+        if (preset != null)
+        {
+            foreach (var name in preset.Preferred)
+                if (list.Remove(name)) result.Add(name);
+        }
 
         void Take(string name)
         {

@@ -767,7 +767,13 @@ public class MainViewModel : INotifyPropertyChanged
             var provider = ProviderHistory.ProviderKey();
             var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider)
                                         .Where(n => n != DpiService.BuiltinDynamicStrategyName).ToList();
+            var preset = ProviderProfile.For(provider);
             LogAdd($"[{DateTime.Now:HH:mm:ss}] Провайдер: {provider}, очередь из {names.Count} стратегий (лучшая из истории — {ProviderHistory.BestFor(provider) ?? "нет"}).");
+            if (preset != null)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] {preset.Note}");
+                AutoSelectStatus = preset.Note;
+            }
 
             var scores = new List<StrategyScore>();
             StrategyScore? best = null;
@@ -1380,6 +1386,7 @@ public class MainViewModel : INotifyPropertyChanged
             _gameWatcher.PortsCaptured -= OnGamePortsCaptured;
             _gameWatcher.PortsCaptured += OnGamePortsCaptured;
             _gameWatcher.Start();
+            _gameWatcher.AttachRunningGames();
         }
         catch (Exception ex) { LogAdd("[ERR] watcher: " + ex.Message); }
     }

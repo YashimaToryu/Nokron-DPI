@@ -72,6 +72,34 @@ public class GameLaunchWatcher : IDisposable
         return names.Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Если игра УЖЕ запущена до открытия Nokron, WMI-события не будет.
+    /// Проходим по запущенным процессам и сразу снимаем порты.
+    /// </summary>
+    public void AttachRunningGames()
+    {
+        try
+        {
+            var all = Process.GetProcesses();
+            foreach (var proc in all)
+            {
+                try
+                {
+                    var exe = proc.ProcessName;
+                    if (!_exeMap.TryGetValue(exe, out var game)) continue;
+
+                    var ports = UdpPortCapture.GetUdpPortsByPid(proc.Id);
+                    Log($"[{DateTime.Now:HH:mm:ss}] Игра уже запущена: {game.Name} (PID {proc.Id}), портов {ports.Count}.");
+                    GameStarted?.Invoke(game, proc.Id);
+                    if (ports.Count > 0) PortsCaptured?.Invoke(game, ports);
+                }
+                catch { }
+                finally { proc.Dispose(); }
+            }
+        }
+        catch (Exception ex) { Log($"[ERR] AttachRunningGames: {ex.Message}"); }
+    }
+
     public void Start()
     {
         if (_watcher != null) return;
@@ -82,6 +110,7 @@ public class GameLaunchWatcher : IDisposable
             _watcher.EventArrived += OnProcessStarted;
             _watcher.Start();
             Log($"[{DateTime.Now:HH:mm:ss}] WMI-наблюдение за запуском игр включено.");
+            Task.Run(AttachRunningGames);
         }
         catch (Exception ex)
         {
