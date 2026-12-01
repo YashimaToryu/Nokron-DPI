@@ -59,7 +59,8 @@ public partial class MainWindow : Window
             if (!IsVisible) Show();
             UpdateSidebar();
 
-        // WMI-наблюдение за запуском игр: автоматически цепляет их UDP-порты
+        // Сначала список игр (карта exe), потом наблюдение: иначе карта пуста
+        _ = App.ViewModel?.ScanGamesAsync();
         if (App.ViewModel?.AutoGameWatch == true)
             App.ViewModel.StartGameWatcher();
         };

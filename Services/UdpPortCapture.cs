@@ -65,14 +65,22 @@ public static class UdpPortCapture
     }
 
     /// <summary>Все UDP-порты процесса игры (по найденным процессам).</summary>
-    public static List<int> GetGameUdpPorts(GameEntry game)
+    public static List<int> GetGameUdpPorts(GameEntry game, Action<string>? log = null)
     {
         var ports = new List<int>();
         try
         {
-            foreach (var proc in SteamLibrary.FindGameProcesses(game))
+            var procs = SteamLibrary.FindGameProcesses(game);
+            log?.Invoke($"процессов игры: {procs.Count}");
+            foreach (var proc in procs)
             {
-                try { ports.AddRange(GetUdpPortsByPid(proc.Id)); }
+                try
+                {
+                    var pid = proc.Id;
+                    var found = GetUdpPortsByPid(pid);
+                    log?.Invoke($"PID {pid} ({proc.ProcessName}): {found.Count} UDP-портов");
+                    ports.AddRange(found);
+                }
                 catch { }
                 finally { proc.Dispose(); }
             }

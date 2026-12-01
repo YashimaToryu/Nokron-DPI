@@ -123,9 +123,15 @@ public class MainViewModel : INotifyPropertyChanged
         }
         else if (s == DpiState.Stopped && wasRunning && !_userStopping)
         {
-            // процесс winws завершился сам — пробуем следующий профиль
-            App.Tray?.Notify("Nokron DPI", "Обнаружена нестабильность. Пробую переподключиться на другую стратегию…", Services.TrayService.Kind.Warning);
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] winws завершился неожиданно.");
+            // во время подбора или переключения профилей остановка штатная — не пугаем
+            if (_switchingStrategy)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Профиль остановлен для смены стратегии.");
+                return;
+            }
+
+            App.Tray?.Notify("Nokron DPI", "Движок завершился сам. Пробую переподключиться…", Services.TrayService.Kind.Warning);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Движок завершился сам.");
 
             if (AutoReconnect)
             {
@@ -1544,18 +1550,29 @@ public class MainViewModel : INotifyPropertyChanged
     {
         if (SelectedGame == null) { GamesPortsInfo = ""; return 0; }
 
-        var ports = UdpPortCapture.GetGameUdpPorts(SelectedGame);
+        var ports = new List<int>();
+        // сокеты открываются не мгновенно: до трёх попыток с паузой
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            ports = UdpPortCapture.GetGameUdpPorts(SelectedGame, msg => LogAdd($"[{DateTime.Now:HH:mm:ss}] {msg}"));
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Захват портов {SelectedGame.Name}, попытка {attempt}: " +
+                   (ports.Count == 0 ? "портов пока нет" : $"найдено {ports.Count} ({string.Join(", ", ports.Take(8))})"));
+            if (ports.Count > 0) break;
+            if (attempt < 3) await Task.Delay(3500);
+        }
+
         if (ports.Count == 0)
         {
-            GamesPortsInfo = "Активных UDP-портов не найдено — используется профиль по умолчанию.";
             _svc.DynamicUdpPorts = "";
+            GamesPortsInfo = "Активных UDP-портов не найдено. Профиль динамических портов не применяется — " +
+                             "используется профиль по умолчанию.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Порты {SelectedGame.Name} не найдены: профиль динамических портов пропущен.");
             return 0;
         }
 
         _svc.DynamicUdpPorts = UdpPortCapture.ToRanges(ports);
         GamesPortsInfo = $"Обнаружены активные порты: {string.Join(", ", ports.Take(8))}" +
-                         (ports.Count > 8 ? $" и ещё {ports.Count - 8}" : "") +
-                         ". Правило применено только к ним.";
+                         (ports.Count > 8 ? $" и ещё {ports.Count - 8}" : "") + ". Правило применено только к ним.";
         LogAdd($"[{DateTime.Now:HH:mm:ss}] Захват портов {SelectedGame.Name}: {_svc.DynamicUdpPorts}");
 
         _gameWatchCts?.Cancel();
@@ -1581,7 +1598,7 @@ public class MainViewModel : INotifyPropertyChanged
                     if (alive) continue;
 
                     _svc.DynamicUdpPorts = "";
-                    GamesPortsInfo = "Игра закрыта — временное правило снято.";
+                    GamesPortsInfo = "Игра закрыта: временное правило снято.";
                     LogAdd($"[{DateTime.Now:HH:mm:ss}] {game.Name} закрыта: правило динамических портов снято.");
                     break;
                 }
@@ -1627,6 +1644,15 @@ public class MainViewModel : INotifyPropertyChanged
                 : $"Проверяю {SelectedGame.Name}: порты не захвачены, тестирую игру и Discord...";
 
             var liveTargets = await GameProbe.LiveTargetsAsync(SelectedGame);
+            if (liveTargets.Count == 0)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name} не обнаружены: проверка игры невозможна, " +
+                       "STUN не считается подтверждением.");
+                GamesStatus = "Серверы игры не обнаружены, проверка невозможна. " +
+                              "Запустите игру до меню и повторите, иначе профиль будет выбран вслепую.";
+                return;
+            }
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {liveTargets.Count} адресов.");
             var candidates = new List<string> { DpiService.BuiltinDynamicStrategyName };
             candidates.AddRange(new[]
             {
@@ -1657,8 +1683,8 @@ public class MainViewModel : INotifyPropertyChanged
                                   $"Discord {(media.Discord.Ok ? "✓ " + media.Discord.Ms + " мс" : "нет")}, " +
                                   $"YouTube {(media.Youtube.Ok ? "✓" : "нет")}");
 
-                await _svc.StopAsync();
-                await Task.Delay(500);
+                _switchingStrategy = true;
+                try { await _svc.StopAsync(); } finally { await Task.Delay(500); _switchingStrategy = false; }
             }
 
             GamesResults = report.ToString();
@@ -2195,6 +2221,8 @@ public class MainViewModel : INotifyPropertyChanged
         set { _autoLaunchGame = value; OnPropertyChanged(); }
     }
 
+    private bool _switchingStrategy;
+
     private bool _gamesBusy;
     public bool GamesBusy
     {
@@ -2236,6 +2264,17 @@ public class MainViewModel : INotifyPropertyChanged
             ? "Игры Steam не найдены. Убедитесь, что Steam установлен и игры загружены."
             : $"Найдено игр: {list.Count}. Выберите игру и нажмите «Подобрать под игру».";
         if (list.Count > 0 && SelectedGame == null) SelectedGame = Games[0];
+
+        // карта exe обновилась: перезапускаем наблюдение и цепляем уже запущенные игры
+        if (_autoGameWatch)
+        {
+            try
+            {
+                _gameWatcher?.Prepare(Games);
+                _gameWatcher?.AttachRunningGames();
+            }
+            catch { }
+        }
         LogAdd($"[{DateTime.Now:HH:mm:ss}] Найдено игр Steam: {list.Count} (библиотек: {SteamLibrary.GetLibraries().Count}).");
         return Task.CompletedTask;
     }
@@ -2417,21 +2456,24 @@ public class MainViewModel : INotifyPropertyChanged
             GameProgress = 100;
 
             // 5. выбор: приоритет — игра, затем медиа. Лучшая по очкам, при равенстве — быстрейшая по игре.
+            // Выбираем только профиль с ПОДТВЕРЖДЁННЫМ доступом к серверам игры.
+            // STUN (Partial) — это не игра, по нему стратегию не применяем.
             var best = GameMatrix
                 .Where(r => r.Game.Ok)
                 .OrderByDescending(r => r.Score)
                 .ThenBy(r => r.Game.Ms)
-                .FirstOrDefault()
-                ?? GameMatrix
-                    .Where(r => r.Game.Partial)
-                    .OrderByDescending(r => r.Score)
-                    .ThenBy(r => r.Game.Ms)
-                    .FirstOrDefault()
-                ?? GameMatrix.OrderByDescending(r => r.Score).ThenBy(r => r.Game.Ms).FirstOrDefault();
+                .FirstOrDefault();
 
             if (best == null)
             {
-                GamesStatus = "Не удалось проверить ни одну стратегию.";
+                var anyPartial = GameMatrix.Any(r => r.Game.Partial);
+                GamesStatus =
+                    (anyPartial
+                        ? "Серверы игры не обнаружены: виден только STUN, а это не игра. Профиль не применён."
+                        : "Ни одна стратегия не подтвердила доступ к серверам игры. Профиль не применён.")
+                    + " Запустите игру до главного меню (чтобы появились соединения с серверами) и повторите.";
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор отменён: подтверждённых серверов игры нет " +
+                       $"(частичных проверок: {GameMatrix.Count(r => r.Game.Partial)}).");
                 return;
             }
 

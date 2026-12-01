@@ -129,6 +129,13 @@ public class GameLaunchWatcher : IDisposable
 
             var pid = Convert.ToInt32(pidRaw);
             var exe = System.IO.Path.GetFileNameWithoutExtension(name);
+
+            // steam.exe и его помощники — лаунчеры, а не игры
+            if (exe.Equals("steam", StringComparison.OrdinalIgnoreCase) ||
+                exe.StartsWith("steamwebhelper", StringComparison.OrdinalIgnoreCase) ||
+                exe.StartsWith("steamerrorreporter", StringComparison.OrdinalIgnoreCase))
+                return;
+
             if (!_exeMap.TryGetValue(exe, out var game)) return;
 
             Log($"[{DateTime.Now:HH:mm:ss}] Запуск игры: {game.Name} (PID {pid}).");
