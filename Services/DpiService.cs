@@ -79,6 +79,51 @@ public class DpiService
     };
 
     public bool IsBuiltin(string name) => BuiltinStrategies.Any(b => b.Name == name);
+    /// <summary>
+    /// Какие классы трафика профиль реально затрагивает. Нужно, чтобы не путать
+    /// «движок запустился» с «трафик обработан»: запуск подтверждает только синтаксис.
+    /// </summary>
+    public string DescribeCoverage(string strategyName)
+    {
+        var parts = new List<string>();
+
+        if (strategyName == BuiltinSniStrategyName)
+        {
+            parts.Add("TCP 443: сайты и YouTube (подмена SNI)");
+            parts.Add("UDP 443: QUIC-фейк");
+            parts.Add("игровой UDP: не обрабатывается");
+        }
+        else if (strategyName == BuiltinSafeStrategyName)
+        {
+            parts.Add("TCP 443 и 80: сайты, Discord, YouTube");
+            parts.Add("UDP: не обрабатывается вообще (риск для античитов)");
+        }
+        else if (strategyName == BuiltinDynamicStrategyName)
+        {
+            parts.Add("UDP игры: " + (string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "не захвачены" : DynamicUdpPorts));
+            parts.Add("UDP 50000-50100: голос Discord");
+            parts.Add("UDP 3478-3481: STUN/NAT");
+            parts.Add("TCP 443: сайты, Discord, YouTube");
+        }
+        else if (strategyName == BuiltinEosStrategyName)
+        {
+            parts.Add("UDP: порты EOS (Space Marine 2 и др.)");
+            parts.Add("TCP 443: сайты и Discord");
+            parts.Add("голос Discord: по общему диапазону");
+        }
+        else if (strategyName == BuiltinAllInOneStrategyName)
+        {
+            parts.Add("UDP: EOS, Discord-голос, STUN, P2P");
+            parts.Add("TCP 443: сайты, YouTube, Discord");
+        }
+        else
+        {
+            parts.Add("параметры заданы самим .bat-профилем");
+        }
+
+        return string.Join("; ", parts);
+    }
+
     public IEnumerable<string> AllBuiltinNames() => BuiltinStrategies.Select(b => b.Name);
 
     /// <summary>Состояние может меняться из потока завершения процесса — уведомляем UI-поток.</summary>

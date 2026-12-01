@@ -62,4 +62,11 @@ public partial class SettingsView : System.Windows.Controls.UserControl
             _ = App.ViewModel.RefreshStrategiesAsync();
         }
     }
+
+    private async void DetectProvider_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.ViewModel != null) await App.ViewModel.DetectProviderAsync();
+    }
+
+    private void AcceptProvider_Click(object sender, RoutedEventArgs e) => App.ViewModel?.AcceptDetectedProvider();
 }

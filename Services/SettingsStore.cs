@@ -28,6 +28,8 @@ public class AppSettings
     public bool MicaEnabled { get; set; }
     public bool SafeGameMode { get; set; }
     public bool AutoGameWatch { get; set; } = true;
+    public string ProviderName { get; set; } = "";
+    public string ProviderDetected { get; set; } = "";
     public string AnticheatProcesses { get; set; } =
         "valorant.exe, vgc.exe, riotclient.exe, escapefromtarkov.exe, BEService.exe, EasyAntiCheat.exe, fortniteclient-win64-shipping.exe";
 }

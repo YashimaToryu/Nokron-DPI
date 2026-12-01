@@ -56,6 +56,9 @@ public class MainViewModel : INotifyPropertyChanged
         _quicExcludeVpn = saved.QuicExcludeVpn;
         _safeGameMode = saved.SafeGameMode;
         _autoGameWatch = saved.AutoGameWatch;
+        _providerName = saved.ProviderName ?? "";
+        ProviderHistory.ManualName = _providerName;
+        ProviderHistory.DetectedName = saved.ProviderDetected ?? "";
         _anticheatProcesses = string.IsNullOrWhiteSpace(saved.AnticheatProcesses) ? "valorant.exe, vgc.exe" : saved.AnticheatProcesses;
         _micaEnabled = saved.MicaEnabled;
         _quic.ExcludeVpn = _quicExcludeVpn;
@@ -487,6 +490,8 @@ public class MainViewModel : INotifyPropertyChanged
             QuicExcludeVpn = _quicExcludeVpn,
             SafeGameMode = _safeGameMode,
             AutoGameWatch = _autoGameWatch,
+            ProviderName = _providerName,
+            ProviderDetected = ProviderHistory.DetectedName,
             AnticheatProcesses = _anticheatProcesses,
             MicaEnabled = _micaEnabled,
             QosThrottleEnabled = _qosThrottleEnabled,
@@ -751,6 +756,18 @@ public class MainViewModel : INotifyPropertyChanged
         AutoSelectStatus = "Умный подбор: TLS-проверка и баллы…";
         _autoCts = new CancellationTokenSource();
         var ct = _autoCts.Token;
+
+        var anticheat = (_safeGameMode ? AnticheatRunning() : null);
+        if (anticheat != null)
+        {
+            _svc.FakeSniDonor = SniDonor;
+            SelectedStrategy = DpiService.BuiltinSafeStrategyName;
+            await _svc.StartAsync(DpiService.BuiltinSafeStrategyName);
+            AutoSelectStatus = $"Активен античит «{anticheat}». Безопасный режим важнее подбора: включена щадящая стратегия.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор пропущен: запущен «{anticheat}», приоритет у безопасного режима.");
+            IsAutoSelecting = false;
+            return;
+        }
 
         LogAdd($"[{DateTime.Now:HH:mm:ss}] === Умный подбор (баллы 0..100) ===");
         if (!IsAdmin) LogAdd($"[{DateTime.Now:HH:mm:ss}] ВНИМАНИЕ: нет прав администратора.");
@@ -1318,6 +1335,75 @@ public class MainViewModel : INotifyPropertyChanged
         }
         catch { }
         return null;
+    }
+
+    // ====== Провайдер ======
+    private string _providerName = "";
+    public string ProviderName
+    {
+        get => _providerName;
+        set
+        {
+            _providerName = value;
+            ProviderHistory.ManualName = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ProviderStatusText));
+            SaveSettings();
+        }
+    }
+
+    public string ProviderStatusText
+    {
+        get
+        {
+            var key = ProviderHistory.ProviderKey();
+            var preset = ProviderProfile.For(key);
+            return preset == null
+                ? $"Провайдер: {key}. Особых приоритетов нет, порядок задаёт статистика."
+                : $"Провайдер: {key}. Приоритет: {string.Join(", ", preset.Preferred.Take(3))}…";
+        }
+    }
+
+    /// <summary>Автоопределение провайдера по внешнему IP. Результат подставляется, но подтверждается пользователем.</summary>
+    public async Task DetectProviderAsync()
+    {
+        ProviderStatusTextOverride = "Определяю провайдера по внешнему IP…";
+        try
+        {
+            var (name, org, asn) = await ProviderHistory.DetectAsync();
+            if (string.IsNullOrWhiteSpace(org))
+            {
+                ProviderStatusTextOverride = "Не удалось определить провайдера: нет доступа к сервису определения.";
+                return;
+            }
+            ProviderDetectedSuggestion = org;
+            ProviderStatusTextOverride = $"Определено: {org} ({asn}). Нажмите «Принять», если верно.";
+        }
+        catch (Exception ex) { ProviderStatusTextOverride = "Ошибка определения: " + ex.Message; }
+    }
+
+    private string _providerDetectedSuggestion = "";
+    public string ProviderDetectedSuggestion
+    {
+        get => _providerDetectedSuggestion;
+        set { _providerDetectedSuggestion = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanAcceptProvider)); }
+    }
+    public bool CanAcceptProvider => !string.IsNullOrWhiteSpace(_providerDetectedSuggestion);
+
+    public void AcceptDetectedProvider()
+    {
+        if (string.IsNullOrWhiteSpace(ProviderDetectedSuggestion)) return;
+        ProviderHistory.DetectedName = ProviderDetectedSuggestion;
+        ProviderName = ProviderDetectedSuggestion;
+        ProviderStatusTextOverride = "";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Провайдер определён: {ProviderDetectedSuggestion}");
+    }
+
+    private string _providerStatusOverride = "";
+    public string ProviderStatusTextOverride
+    {
+        get => string.IsNullOrEmpty(_providerStatusOverride) ? ProviderStatusText : _providerStatusOverride;
+        set { _providerStatusOverride = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProviderStatusTextOverride)); }
     }
 
     // ====== Информация ======

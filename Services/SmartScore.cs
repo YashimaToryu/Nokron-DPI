@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -177,23 +178,28 @@ public static class SmartScore
         var history = ProviderHistory.Get(providerKey);
         var result = new List<string>();
 
-        // профили, которые обычно работают у этого провайдера, идут первыми
-        var preset = ProviderProfile.For(providerKey);
-        if (preset != null)
-        {
-            foreach (var name in preset.Preferred)
-                if (list.Remove(name)) result.Add(name);
-        }
-
         void Take(string name)
         {
             if (list.Remove(name)) result.Add(name);
         }
 
-        if (history?.Best != null) Take(history.Best);
+        // 1) накопленная статистика главнее любых догадок:
+        //    после 2 успешных подборов порядок задаёт история
+        var historyReady = history?.Best != null && (history.Scores?.Count ?? 0) >= 2;
+        if (historyReady)
+        {
+            Take(history!.Best!);
+            foreach (var kv in history.Scores.OrderByDescending(k => k.Value).Select(k => k.Key))
+                Take(kv);
+        }
 
-        foreach (var kv in history?.Scores?.OrderByDescending(k => k.Value).Select(k => k.Key) ?? Enumerable.Empty<string>())
-            Take(kv);
+        // 2) пресет провайдера — только стартовая гипотеза, когда истории ещё нет
+        var preset = ProviderProfile.For(providerKey);
+        if (preset != null && !historyReady)
+        {
+            foreach (var name in preset.Preferred)
+                Take(name);
+        }
 
         foreach (var s in list.Where(s => s.Contains("SIMPLE", StringComparison.OrdinalIgnoreCase)
                                        || s.Contains("FAKE", StringComparison.OrdinalIgnoreCase)
@@ -205,6 +211,14 @@ public static class SmartScore
 
         result.AddRange(list);
         return result;
+    }
+
+    /// <summary>Пресет включён в очередь первым (истории ещё нет).</summary>
+    public static bool PresetLeads(string? providerKey)
+    {
+        var history = ProviderHistory.Get(providerKey);
+        var historyReady = history?.Best != null && (history.Scores?.Count ?? 0) >= 2;
+        return !historyReady && ProviderProfile.For(providerKey) != null;
     }
 
     public static bool IsHeavy(string name) =>
@@ -331,8 +345,17 @@ public static class ProviderHistory
     }
 
     /// <summary>Ключ провайдера: локальный адрес в подсети /24 (меняется вместе с сетью).</summary>
+    /// <summary>Провайдер задан вручную (приоритет выше автоопределения).</summary>
+    public static string ManualName { get; set; } = string.Empty;
+
+    /// <summary>Провайдер, определённый по внешнему IP (кэш).</summary>
+    public static string DetectedName { get; set; } = string.Empty;
+
     public static string ProviderKey()
     {
+        if (!string.IsNullOrWhiteSpace(ManualName)) return ManualName.Trim();
+        if (!string.IsNullOrWhiteSpace(DetectedName)) return DetectedName.Trim();
+
         try
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
@@ -353,7 +376,25 @@ public static class ProviderHistory
             }
         }
         catch { }
-        return "unknown";
+        return "неизвестно";
+    }
+
+    /// <summary>
+    /// Определение провайдера по внешнему IP. Название ничего не гарантирует
+    /// (транзит меняется), поэтому результат показываем и даём подтвердить.
+    /// </summary>
+    public static async Task<(string Name, string Org, string Asn)> DetectAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Nokron");
+            var json = await http.GetStringAsync("https://ipapi.co/json/", ct);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            string Get(string k) => doc.RootElement.TryGetProperty(k, out var v) ? (v.GetString() ?? "") : "";
+            return (Get("org"), Get("org"), Get("asn"));
+        }
+        catch { return ("", "", ""); }
     }
 
     public static Record? Get(string? key)
