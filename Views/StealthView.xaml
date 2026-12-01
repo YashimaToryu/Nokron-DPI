@@ -7,7 +7,7 @@
             <Grid Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="Невидимость" FontSize="22" FontWeight="Bold"/>
-                    <TextBlock Text="Маскировка имени сайта и принудительный TCP — чтобы DPI было не за что зацепиться"
+                    <TextBlock Text="Маскировка имени сайта и принудительный TCP. чтобы DPI было не за что зацепиться"
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Grid>
@@ -91,7 +91,7 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="QUIC → TCP (принудительно)" FontWeight="SemiBold"/>
-                        <local:InfoIcon InfoText="Многие сайты и приложения используют QUIC (UDP 443). DPI разбирает его хуже, но и рвёт чаще, а наш обход работает на TCP. Этот режим блокирует исходящий UDP 443 правилом брандмауэра — браузер сам откатывается на обычный TCP (HTTP/2), где дробление и подмена SNI работают стабильно. Правило называется Nokron_QUIC_block и снимается кнопкой. Минус: голосовые чаты и игры, использующие QUIC, могут стать медленнее — но Discord-голос идёт по своим портам и не затронут."/>
+                        <local:InfoIcon InfoText="Многие сайты и приложения используют QUIC (UDP 443). DPI разбирает его хуже, но и рвёт чаще, а наш обход работает на TCP. Этот режим блокирует исходящий UDP 443 правилом брандмауэра. браузер сам откатывается на обычный TCP (HTTP/2), где дробление и подмена SNI работают стабильно. Правило называется Nokron_QUIC_block и снимается кнопкой. Минус: голосовые чаты и игры, использующие QUIC, могут стать медленнее. но Discord-голос идёт по своим портам и не затронут."/>
                     </StackPanel>
                     <Border Background="#131A2B" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
                         <StackPanel Orientation="Horizontal">
