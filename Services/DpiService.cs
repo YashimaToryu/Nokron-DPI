@@ -27,6 +27,9 @@ public class DpiService
     public event Action<DpiState>? StateChanged;
     public string SelectedStrategy { get; set; } = string.Empty;
 
+    /// <summary>Причина последнего неудачного запуска (для журнала и подбора).</summary>
+    public string LastError { get; private set; } = string.Empty;
+
     // ---- Режимы фильтрации (аналог пунктов меню интерфейса) ----
     public GameFilterMode GameFilterMode { get; set; } = GameFilterMode.Disabled;
     public bool GameFilterEnabled => GameFilterMode != GameFilterMode.Disabled;
@@ -56,6 +59,16 @@ public class DpiService
 
     public IReadOnlyList<BuiltinStrategy> BuiltinStrategies => new List<BuiltinStrategy>
     {
+        new BuiltinStrategy
+        {
+            Name = BuiltinGameStrategyName,
+            Description = "Игровой профиль без ipset: Steam и игровые серверы по портам, голос Discord не заливается фейками."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinEosStrategyName,
+            Description = "Epic Online Services: логин, матчмейкинг и трафик Space Marine 2 по портам EOS, плюс сайты и Discord."
+        },
         new BuiltinStrategy
         {
             Name = BuiltinAllInOneStrategyName,
@@ -171,7 +184,8 @@ public class DpiService
                 var missing = MissingDependencies();
                 if (missing.Count > 0)
                 {
-                    Log($"[ERR] Не хватает файлов для встроенной стратегии: {string.Join(", ", missing)}");
+                    LastError = "нет файлов: " + string.Join(", ", missing);
+                Log($"[ERR] Не хватает файлов для встроенной стратегии: {LastError}");
                     State = DpiState.Error; RaiseState(State);
                     return false;
                 }
@@ -198,7 +212,8 @@ public class DpiService
                 var strategyPath = Path.Combine(StrategiesDir, strategyName);
                 if (!File.Exists(strategyPath))
                 {
-                    Log($"[ERR] Стратегия не найдена: {strategyPath}");
+                    LastError = "стратегия не найдена: " + Path.GetFileName(strategyPath);
+                Log($"[ERR] {LastError}");
                     State = DpiState.Error; RaiseState(State);
                     return false;
                 }
@@ -264,6 +279,7 @@ public class DpiService
         }
         catch (Exception ex)
         {
+            LastError = "исключение: " + ex.Message;
             Log($"[ERR] StartAsync: {ex.Message}");
             State = DpiState.Error; RaiseState(State);
             return false;
@@ -321,7 +337,10 @@ public class DpiService
         string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
 
-        // какой-то диапазон для --wf-udp обязателен: добавляем голос Discord и STUN
+        if (string.IsNullOrWhiteSpace(ports))
+            return string.Empty;   // портов нет: профиль не имеет смысла
+
+        // голос Discord и STUN обрабатываем всегда, порты игры добавляем к ним
         var wf = ports;
         if (!wf.Contains("50000", StringComparison.Ordinal))
             wf += ",50000-50100,3478-3481";
@@ -498,7 +517,7 @@ public class DpiService
         string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
 
-        sb.Append("--wf-tcp=80,443,50050 --wf-udp=443,3478,4379,6250,12000-65000,1024-65535 ");
+        sb.Append("--wf-tcp=80,443,50050 --wf-udp=443,3478-3481,4379,6250,27015-27050,30000-30100,12000-65000 ");
 
         // HTTPS к Epic (логин, EOS SDK, матчмейкинг)
         sb.Append($"--filter-tcp=443 {eosArg}{hostEx} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +

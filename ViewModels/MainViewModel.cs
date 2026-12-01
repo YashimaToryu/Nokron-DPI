@@ -1573,19 +1573,23 @@ public class MainViewModel : INotifyPropertyChanged
     /// Окно адаптивное: слушаем по 6 секунд, пока не наберём 5 ответных пакетов,
     /// максимум 18 секунд — P2P-игры отвечают редко.
     /// </summary>
+    /// <summary>
+    /// Проверка игры по ответному UDP: считаем любые входящие пакеты на порты игры,
+    /// а не только от ранее найденных адресов. Так ловятся и смены серверов,
+    /// и новые матчмейкер-узлы. Окно адаптивное: 6→12→18 с.
+    /// </summary>
     private async Task<(bool Ok, int Replies, int Servers, string Text)> VerifyGameUdpAsync(
         List<int> gamePorts, HashSet<string> serverKeys, int chunkSeconds)
     {
         var replies = 0;
-        var servers = 0;
+        var servers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         for (int chunk = 1; chunk <= 3; chunk++)
         {
             var capture = await _udpCap.CaptureAsync(gamePorts, chunkSeconds);
-            var chunkReplies = capture.Where(e => serverKeys.Contains($"{e.Address}:{e.Port}")).Sum(e => e.Received);
-            var chunkServers = capture.Count(e => serverKeys.Contains($"{e.Address}:{e.Port}"));
-            replies += chunkReplies;
-            servers = Math.Max(servers, chunkServers);
+            var inbound = capture.Where(e => e.Received > 0).ToList();
+            replies += inbound.Sum(e => e.Received);
+            foreach (var e in inbound) servers.Add($"{e.Address}:{e.Port}");
 
             if (replies >= 5) break;
             if (chunk < 3)
@@ -1593,9 +1597,9 @@ public class MainViewModel : INotifyPropertyChanged
         }
 
         var text = replies > 0
-            ? $"серверы игры ответили ({replies} пакетов от {servers} адресов)"
+            ? $"серверы игры ответили ({replies} пакетов от {servers.Count} адресов)"
             : "ответов от серверов игры нет";
-        return (replies > 0, replies, servers, text);
+        return (replies > 0, replies, servers.Count, text);
     }
 
     private async Task<int> AttachDynamicPortsAsync()
@@ -1684,9 +1688,19 @@ public class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            if (SelectedGame == null && !string.IsNullOrWhiteSpace(DynamicGameName))
+            {
+                var running = Games.FirstOrDefault(g => g.Name == DynamicGameName);
+                if (running != null)
+                {
+                    SelectedGame = running;
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Автовыбор запущенной игры: {running.Name}");
+                }
+            }
+
             if (SelectedGame == null)
             {
-                GamesStatus = "Сначала выберите игру в списке.";
+                GamesStatus = "Сначала выберите игру в списке (или запустите её — Nokron подхватит сам).";
                 return;
             }
 
@@ -1714,13 +1728,17 @@ public class MainViewModel : INotifyPropertyChanged
 
                 if (serverKeys.Count == 0)
                 {
-                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name} не обнаружены: игра не отправила ни одного UDP-пакета. " +
-                           "STUN не считается подтверждением.");
-                    GamesStatus = "Серверы игры не обнаружены: нет ни TCP-соединений, ни UDP-обмена. " +
-                                  "Запустите игру до меню и повторите, иначе профиль будет выбран вслепую.";
-                    return;
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Первые 8 с без обмена, слушаю ещё 8 с.");
+                    var second = await DiscoverGameUdpAsync(gamePorts, 8);
+                    foreach (var e in second.Where(x => x.Sent > 0))
+                        serverKeys.Add($"{e.Address}:{e.Port}");
                 }
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {serverKeys.Count} UDP-адресов.");
+
+                if (serverKeys.Count == 0)
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name} не обнаружены: игра молчит. " +
+                           "Профиль будет выбран как резервный, без подтверждения.");
+                else
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Серверы {SelectedGame.Name}: найдено {serverKeys.Count} UDP-адресов.");
                 GameServerCache.Remember(SelectedGame, serverKeys, serverKeys);
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] Адреса сохранены в кэш: {GameServerCache.Describe(SelectedGame)}");
             }
@@ -1741,10 +1759,18 @@ public class MainViewModel : INotifyPropertyChanged
 
             foreach (var cand in candidates)
             {
-                if (!await _svc.StartAsync(cand))
+                var started = await _svc.StartAsync(cand);
+                if (!started)
+                {
+                    // WinDivert иногда не успевает освободиться после остановки предыдущего профиля
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] {cand}: не запустилась ({_svc.LastError}), повтор через 1 с.");
+                    await Task.Delay(1000);
+                    started = await _svc.StartAsync(cand);
+                }
+                if (!started)
                 {
                     rows.Add((cand, false, 0, false, 0));
-                    report.AppendLine($"{cand}: не запустилась");
+                    report.AppendLine($"{cand}: не запустилась ({_svc.LastError})");
                     continue;
                 }
 
@@ -1766,7 +1792,7 @@ public class MainViewModel : INotifyPropertyChanged
                     var game = await GameProbe.GameAsync(liveTargets, preferUdp: true);
                     gameOk = game.Ok;
                     gameMs = game.Ms;
-                    gameText = game.Ok ? "TCP-серверы игры ответили" : "серверы игры не ответили";
+                    gameText = game.Ok ? "TCP-серверы игры ответили" : "серверы не обнаружены";
                 }
 
                 var media = await GameProbe.MediaAsync();
@@ -1782,31 +1808,39 @@ public class MainViewModel : INotifyPropertyChanged
 
             GamesResults = report.ToString();
 
+            // приоритет: профиль, где работает и игра, и сайт Discord;
+            // если такого нет — игровой, потому что игра важнее
             var both = rows.Where(r => r.GameOk && r.DiscordOk)
                            .OrderBy(r => r.GameMs + r.DiscordMs)
                            .FirstOrDefault();
 
-            if (both.Name == null)
+            var chosen = both.Name != null
+                ? both
+                : rows.Where(r => r.GameOk).OrderBy(r => r.GameMs).FirstOrDefault();
+
+            if (chosen.Name != null)
             {
-                var gameOnly = rows.Where(r => r.GameOk).OrderBy(r => r.GameMs).FirstOrDefault();
-                if (gameOnly.Name != null)
-                {
-                    SelectedStrategy = gameOnly.Name;
-                    await _svc.StartAsync(gameOnly.Name);
-                    GamesStatus = $"Профиля, где работают и игра, и Discord, не нашлось. Включил «{gameOnly.Name}» для игры, " +
-                                  "но голос Discord может не работать. Попробуйте вкладку «Невидимость».";
-                }
-                else
-                {
-                    GamesStatus = "Ни один профиль не дал доступа к игре. Проверьте, запущена ли игра, и повторите.";
-                }
+                SelectedStrategy = chosen.Name;
+                await _svc.StartAsync(chosen.Name);
+                GamesStatus = both.Name != null
+                    ? $"Готово для {SelectedGame.Name}: «{chosen.Name}». Игра подтверждена, сайт Discord доступен."
+                    : $"Включена «{chosen.Name}»: игра подтверждена, но сайт Discord не ответил. " +
+                      "Голос может не работать — проверьте в Discord.";
+                RecordHistory(chosen.Name, true, "game-opt: " + SelectedGame.Name);
                 return;
             }
 
-            SelectedStrategy = both.Name;
-            await _svc.StartAsync(both.Name);
-            GamesStatus = $"Готово для {SelectedGame.Name}: «{both.Name}», игра {both.GameMs} мс, Discord {both.DiscordMs} мс. Проверены оба.";
-            RecordHistory(both.Name, true, "game-opt: " + SelectedGame.Name);
+            // ---------- 3. Ничего не подтвердилось: всё равно включаем лучший игровой профиль ----------
+            var fallback = captured > 0
+                ? DpiService.BuiltinDynamicStrategyName
+                : DpiService.BuiltinEosStrategyName;
+
+            SelectedStrategy = fallback;
+            await _svc.StartAsync(fallback);
+            GamesStatus = $"Серверы игры не ответили ни на одном профиле. Включил «{fallback}» без подтверждения: " +
+                          "если игра не подключится, нажмите «Оптимизировать» ещё раз из главного меню игры.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Подтверждения нет, включён «{fallback}» как резервный вариант.");
+            return;
         }
         catch (Exception ex)
         {
