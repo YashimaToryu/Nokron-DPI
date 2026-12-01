@@ -765,7 +765,8 @@ public class MainViewModel : INotifyPropertyChanged
                 LogAdd($"[{DateTime.Now:HH:mm:ss}] VPN активен — баллы будут высокими у всех стратегий, результат недостоверен.");
 
             var provider = ProviderHistory.ProviderKey();
-            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider);
+            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider)
+                                        .Where(n => n != DpiService.BuiltinDynamicStrategyName).ToList();
             LogAdd($"[{DateTime.Now:HH:mm:ss}] Провайдер: {provider}, очередь из {names.Count} стратегий (лучшая из истории — {ProviderHistory.BestFor(provider) ?? "нет"}).");
 
             var scores = new List<StrategyScore>();
@@ -1105,7 +1106,8 @@ public class MainViewModel : INotifyPropertyChanged
 
             // 2. очередь стратегий
             var provider = ProviderHistory.ProviderKey();
-            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider);
+            var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider)
+                                        .Where(n => n != DpiService.BuiltinDynamicStrategyName).ToList();
             var limit = Math.Min(names.Count, 10);   // не гоняем все 24 — экономим время
             PickLog($"Будет проверено стратегий: {limit} из {names.Count} (провайдер {provider}).");
 
