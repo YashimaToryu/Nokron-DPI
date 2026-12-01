@@ -30,12 +30,10 @@
                     <CheckBox Content="Спрашивать подтверждение при выходе, если обход включён" IsChecked="{Binding ConfirmOnExit}"/>
                     <CheckBox Content="Эффект Mica (Windows 11): полупрозрачный фон окна" IsChecked="{Binding MicaEnabled}"/>
                     <StackPanel Margin="0,6,0,0">
-                        <TextBlock Text="Процессы античитов (через запятую). для них запрещены агрессивные флаги winws"
+                        <TextBlock Text="Процессы античитов через запятую: для них запрещены агрессивные флаги"
                                    FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                        <TextBox Text="{Binding AnticheatProcesses, UpdateSourceTrigger=PropertyChanged}" Height="32"
-                                 VerticalContentAlignment="Center" Margin="0,4,0,0"
-                                 AcceptsReturn="False" TextWrapping="NoWrap"
-                                 VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Auto"/>
+                        <TextBox Style="{StaticResource SingleLineBox}" Margin="0,4,0,0"
+                                 Text="{Binding AnticheatProcesses, UpdateSourceTrigger=PropertyChanged}"/>
                     </StackPanel>
                     <CheckBox Content="Автоматически переключать стратегию при сбоях" IsChecked="{Binding AutoFailover}"/>
                 </StackPanel>
