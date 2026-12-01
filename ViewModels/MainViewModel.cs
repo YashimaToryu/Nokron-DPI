@@ -2131,8 +2131,11 @@ public class MainViewModel : INotifyPropertyChanged
     public GameEntry? SelectedGame
     {
         get => _selectedGame;
-        set { _selectedGame = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanTestGame)); OnPropertyChanged(nameof(SelectedGameHint)); }
+        set { _selectedGame = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanTestGame)); OnPropertyChanged(nameof(SelectedGameHint)); OnPropertyChanged(nameof(SelectedGameTitle)); }
     }
+
+    /// <summary>Имя выбранной игры — показывается отдельной строкой, чтобы выбор был виден всегда.</summary>
+    public string SelectedGameTitle => _selectedGame == null ? "Игра не выбрана" : _selectedGame.Name;
 
     public string SelectedGameHint => _selectedGame == null
         ? "Игра не выбрана"
