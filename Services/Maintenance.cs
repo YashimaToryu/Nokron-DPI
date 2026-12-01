@@ -7,11 +7,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 /// <summary>
 /// «Заменить активные фейки»: подменяет ACTIVE_DISCORD_UDP.bin / ACTIVE_GAME_UDP.bin
-/// одним из доступных .bin-файлов (как пункт 7 оригинального меню).
+/// одним из доступных .bin-файлов (как пункт 7 наших инструментов).
 /// </summary>
 public class FakeSwapper
 {
@@ -22,7 +22,7 @@ public class FakeSwapper
     public FakeSwapper()
     {
         _binDir = Path.Combine(AppPaths.Root, "fakes");
-        _statePath = Path.Combine(AppPaths.Root, "fakes.json");
+        _statePath = Path.Combine(AppPaths.UserData, "fakes.json");
     }
 
     public List<string> Candidates()
@@ -103,18 +103,18 @@ public class FakeSwapper
     }
 }
 
-/// <summary>Проверка обновлений (пункты 6 и 10 оригинального меню).</summary>
+/// <summary>Проверка обновлений (пункты 6 и 10 наших инструментов).</summary>
 public class UpdateChecker
 {
     public Action<string> Log { get; set; } = _ => { };
-    private const string RepoApi = "https://api.github.com/repos/bol-van/zapret/releases/latest";
+    private const string RepoApi = "https://api.github.com/repos/bol-van/nokron/releases/latest";
 
     public async Task<string> CheckAsync(CancellationToken ct = default)
     {
         try
         {
             using var http = new System.Net.Http.HttpClient();
-            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ZapretGUI");
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Nokron");
             http.Timeout = TimeSpan.FromSeconds(15);
             var json = await http.GetStringAsync(RepoApi, ct);
             using var doc = JsonDocument.Parse(json);
@@ -124,7 +124,7 @@ public class UpdateChecker
             var local = File.Exists(Path.Combine(AppPaths.Root, "winws.exe"))
                 ? FileVersion(Path.Combine(AppPaths.Root, "winws.exe")) : "?";
 
-            var msg = $"Актуальный релиз zapret: {tag} (опубликован {published}). Версия winws.exe: {local}.";
+            var msg = $"Актуальный релиз nokron: {tag} (опубликован {published}). Версия winws.exe: {local}.";
             Log($"[{DateTime.Now:HH:mm:ss}] Проверка обновлений: {msg}");
             return msg;
         }

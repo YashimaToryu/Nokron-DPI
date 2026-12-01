@@ -1,9 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Collections.Specialized;
-using ZapretGUI.ViewModels;
+using Nokron.ViewModels;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class LogView : System.Windows.Controls.UserControl
 {
@@ -24,5 +24,21 @@ public partial class LogView : System.Windows.Controls.UserControl
     private void Clear_Click(object sender, RoutedEventArgs e)
     {
         App.ViewModel?.Log.Clear();
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        var file = App.ViewModel?.ExportLog();
+        if (string.IsNullOrEmpty(file)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = "/select,\"" + file + "\"",
+                UseShellExecute = true,
+            });
+        }
+        catch { }
     }
 }

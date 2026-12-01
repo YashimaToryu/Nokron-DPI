@@ -1,0 +1,92 @@
+<UserControl x:Class="Nokron.Views.QosView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Nokron.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+        <StackPanel Margin="28,22,28,22">
+            <Grid Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Приоритет (QoS Lite)" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="Игры и голос важнее фона: приоритет игровым пакетам и ограничение скорости фоновым программам"
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <local:InfoIcon HorizontalAlignment="Right" VerticalAlignment="Top"
+                                InfoText="Работает на уровне Windows, без роутера. 1) Правила DSCP 46 (EF) для игровых процессов — роутер/провайдер может отдать таким пакетам приоритет. 2) Ограничение скорости фоновым программам (браузер, торренты, обновления Windows) через политики Windows QoS — это реально снижает их аппетит и освобождает канал для игры. 3) Опция «снижать агрессивность обхода» переключает на проверенную умеренную стратегию, чтобы меньше дробить пакеты. Требуются права администратора. Все правила помечены Nokron_ и снимаются одной кнопкой."/>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Что сейчас" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
+                        <Run Text="Игры: "/><Run Text="{Binding QosRunning, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Text="{Binding QosRules}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Обновить состояние" Style="{StaticResource GhostButton}" Click="Refresh_Click" IsEnabled="{Binding QosEnabled}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Приоритет играм и голосу" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="{Binding QosGameList}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Button Content="Включить приоритет игр (DSCP 46)" Style="{StaticResource GhostButton}"
+                            Click="Priority_Click" IsEnabled="{Binding QosEnabled}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Ограничение фонового трафика" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="{Binding QosBackgroundList}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox Content="Ограничивать фон" IsChecked="{Binding QosThrottleEnabled}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Скорость:" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                        <TextBox Width="70" Height="30" VerticalContentAlignment="Center" TextAlignment="Center"
+                                 Text="{Binding QosThrottleMbps, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Мбит/с" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
+
+                    <Button Content="Применить ограничение" Style="{StaticResource GhostButton}" Margin="0,10,0,0"
+                            Click="Throttle_Click" IsEnabled="{Binding QosEnabled}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Режим одним нажатием" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <CheckBox Content="Снижать агрессивность обхода при активной игре (меньше дробления пакетов)"
+                              IsChecked="{Binding QosReduceDesync}" Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Включить приоритет игр" Style="{StaticResource PrimaryButton}"
+                                Click="ApplyAll_Click" IsEnabled="{Binding QosEnabled}"/>
+                        <Button Content="Снять все правила" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                Click="Remove_Click" IsEnabled="{Binding QosEnabled}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding QosStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                    <ProgressBar Height="4" IsIndeterminate="True" Margin="0,8,0,0" Background="#1C1E22"
+                                 Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                 Visibility="{Binding QosBusy, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Честно о пределах" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
+                        Это не QoS роутера. Приоритет (DSCP) действует только если его поддерживает маршрутизатор или провайдер;
+                        локально он лишь помечает пакеты. Ограничение скорости фоновым программам работает по-настоящему —
+                        именно оно чаще всего и убирает лаги Discord при скачивании. Если канал забит другим устройством
+                        в сети (телевизор, второй ПК), это решит только роутер.
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

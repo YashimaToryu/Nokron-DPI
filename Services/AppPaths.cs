@@ -1,11 +1,15 @@
 using System;
 using System.IO;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 /// <summary>
-/// Рабочая папка приложения: рядом с exe (обычная сборка) либо во временной папке,
-/// куда распаковывается встроенный payload (сборка «всё в одном exe»).
+/// Пути приложения.
+/// Root      — рабочая папка с winws/стратегиями/списками: рядом с exe (обычная сборка)
+///             либо папка распакованного payload («всё в одном exe»). Может меняться
+///             при обновлении, поэтому НЕ годится для настроек.
+/// UserData  — постоянная папка для settings.json и служебного состояния.
+///             Не пересоздаётся при обновлении, поэтому настройки не сбрасываются.
 /// </summary>
 public static class AppPaths
 {
@@ -20,6 +24,20 @@ public static class AppPaths
             try { Directory.CreateDirectory(_root); } catch { }
         }
     }
+
+    /// <summary>Постоянное хранилище настроек: %LOCALAPPDATA%\Nokron.</summary>
+    public static string UserData
+    {
+        get
+        {
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var path = Path.Combine(baseDir, "Nokron");
+            return path;
+        }
+    }
+
+    /// <summary>Файл настроек в постоянной папке.</summary>
+    public static string SettingsFile => Path.Combine(UserData, "settings.json");
 
     public static string Combine(params string[] parts)
     {

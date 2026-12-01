@@ -4,28 +4,28 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 /// <summary>
-/// Установка/удаление/статус службы Windows для winws (пункты 1-3 оригинального меню).
+/// Установка/удаление/статус службы Windows для winws (пункты 1-3 наших инструментов).
 /// </summary>
 public class ServiceManager
 {
-    public const string ServiceName = "zapret";
+    public const string ServiceName = "nokron";
     public Action<string> Log { get; set; } = _ => { };
-    private readonly ZapretService _svc;
+    private readonly DpiService _svc;
 
-    public ServiceManager(ZapretService svc) { _svc = svc; }
+    public ServiceManager(DpiService svc) { _svc = svc; }
 
-    public string ScriptPath => Path.Combine(ZapretService.BaseDir, "service_winws.bat");
+    public string ScriptPath => Path.Combine(DpiService.BaseDir, "service_winws.bat");
 
     /// <summary>Создаёт bat-файл, который запускает winws с текущими параметрами (для службы).</summary>
     public string WriteServiceScript()
     {
-        var winws = Path.Combine(ZapretService.BaseDir, "winws.exe");
+        var winws = Path.Combine(DpiService.BaseDir, "winws.exe");
         var content = new StringBuilder();
         content.AppendLine("@echo off");
-        content.AppendLine("cd /d \"" + ZapretService.BaseDir.TrimEnd('\\') + "\"");
+        content.AppendLine("cd /d \"" + DpiService.BaseDir.TrimEnd('\\') + "\"");
         content.AppendLine("\"" + winws + "\" " + _svc.BuildListsStrategyArgs());
         File.WriteAllText(ScriptPath, content.ToString(), new UTF8Encoding(false));
         return ScriptPath;
@@ -66,13 +66,13 @@ public class ServiceManager
             await Sc("delete " + ServiceName);
 
             var binPath = $"cmd.exe /c \"{script}\"";
-            var (ok, output) = await Sc($"create {ServiceName} binPath= \"{binPath}\" start= auto DisplayName= \"Zapret DPI bypass\"");
+            var (ok, output) = await Sc($"create {ServiceName} binPath= \"{binPath}\" start= auto DisplayName= \"Nokron DPI bypass\"");
             if (!ok)
             {
                 Log($"[ERR] sc create: {output}");
                 return (false, "Не удалось создать службу: " + FirstLine(output));
             }
-            await Sc($"description {ServiceName} \"Обход DPI (winws). Управляется приложением Zapret GUI.\"");
+            await Sc($"description {ServiceName} \"Обход DPI (winws). Управляется приложением Nokron DPI.\"");
             var (okStart, outStart) = await Sc("start " + ServiceName);
             if (!okStart && !outStart.Contains("уже запущена", StringComparison.OrdinalIgnoreCase) && !outStart.Contains("already", StringComparison.OrdinalIgnoreCase))
                 Log($"[!] Служба создана, но не запустилась: {FirstLine(outStart)}");
@@ -95,9 +95,9 @@ public class ServiceManager
             Log($"[{DateTime.Now:HH:mm:ss}] Удаление службы «{ServiceName}»");
             var path = await GetBinaryPathAsync();
             if (!string.IsNullOrEmpty(path) &&
-                !path.Contains(ZapretService.BaseDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                !path.Contains(DpiService.BaseDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             {
-                Log($"[!] Служба zapret принадлежит другой установке: {path}");
+                Log($"[!] Служба nokron принадлежит другой установке: {path}");
             }
             await Sc("stop " + ServiceName);
             var (ok, output) = await Sc("delete " + ServiceName);
@@ -126,20 +126,20 @@ public class ServiceManager
         string text;
         if (!installed)
         {
-            text = "Служба zapret не установлена";
+            text = "Служба nokron не установлена";
         }
         else
         {
             var path = await GetBinaryPathAsync();
             var ours = !string.IsNullOrEmpty(path) &&
-                       path.Contains(ZapretService.BaseDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
-            text = running ? "Служба zapret установлена и РАБОТАЕТ" : "Служба zapret установлена, но остановлена";
+                       path.Contains(DpiService.BaseDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            text = running ? "Служба nokron установлена и РАБОТАЕТ" : "Служба nokron установлена, но остановлена";
             if (!string.IsNullOrEmpty(path)) text += $". Путь: {path}";
             if (!ours)
             {
-                text += " — ВНИМАНИЕ: служба указывает на другую установку zapret (не на это приложение). " +
+                text += " — ВНИМАНИЕ: служба указывает на другую установку nokron (не на это приложение). " +
                         "Она может перехватывать трафик параллельно.";
-                Log($"[!] Служба zapret относится к другой установке: {path}");
+                Log($"[!] Служба nokron относится к другой установке: {path}");
             }
         }
         Log($"[{DateTime.Now:HH:mm:ss}] {text}");
@@ -150,7 +150,7 @@ public class ServiceManager
     public async Task<string> GetBinaryPathAsync()
     {
         var (ok, output) = await Sc("qc " + ServiceName);
-        if (!ok) { Log($"[!] sc qc zapret: {FirstLine(output)}"); return string.Empty; }
+        if (!ok) { Log($"[!] sc qc nokron: {FirstLine(output)}"); return string.Empty; }
 
         var m = System.Text.RegularExpressions.Regex.Match(
             output,
@@ -162,7 +162,7 @@ public class ServiceManager
             if (!string.IsNullOrEmpty(value)) return value;
         }
 
-        Log("[!] Не удалось разобрать путь службы zapret. Вывод sc qc: " +
+        Log("[!] Не удалось разобрать путь службы nokron. Вывод sc qc: " +
             (output.Length > 300 ? output.Substring(0, 300) + "…" : output));
         return string.Empty;
     }

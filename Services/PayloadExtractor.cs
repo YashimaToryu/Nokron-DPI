@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 /// <summary>
 /// Распаковка встроенного payload (winws, драйвер, стратегии, списки, фейки)
@@ -39,7 +39,7 @@ public static class PayloadExtractor
         var stamp = asm.GetName().Version?.ToString() ?? "1.0.0";
         var folder = "payload-" + stamp + "-" + stream.Length;
         var parent = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZapretGUI");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nokron");
         var target = Path.Combine(parent, folder);
         var marker = Path.Combine(target, ".unpacked");
 

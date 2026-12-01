@@ -1,12 +1,12 @@
 using System;
 using Microsoft.Win32;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public static class StartupService
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppName = "ZapretGUI";
+    private const string AppName = "Nokron DPI";
 
     public static bool IsEnabled()
     {

@@ -1,9 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.Windows;
-using ZapretGUI.ViewModels;
+using Nokron.ViewModels;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class GamesView : System.Windows.Controls.UserControl
 {

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public enum TargetKind { Http, Tcp }
 

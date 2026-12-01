@@ -8,7 +8,7 @@ using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Point = System.Windows.Point;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 /// <summary>
 /// Маскот: глаз, целиком собранный из символов кода. Никаких заливок и контуров —

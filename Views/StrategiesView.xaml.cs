@@ -1,7 +1,7 @@
 using System.Windows;
-using ZapretGUI.ViewModels;
+using Nokron.ViewModels;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class StrategiesView : System.Windows.Controls.UserControl
 {
@@ -25,7 +25,7 @@ public partial class StrategiesView : System.Windows.Controls.UserControl
 
     private async void AutoSelect_Click(object sender, RoutedEventArgs e)
     {
-        if (App.ViewModel != null) await App.ViewModel.AutoSelectAsync();
+        if (App.ViewModel != null) await App.ViewModel.AutoSelectSmartAsync();
     }
 
     private void CancelAuto_Click(object sender, RoutedEventArgs e)

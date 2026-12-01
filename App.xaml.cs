@@ -3,15 +3,15 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
-using ZapretGUI.Services;
-using ZapretGUI.ViewModels;
+using Nokron.Services;
+using Nokron.ViewModels;
 
-namespace ZapretGUI;
+namespace Nokron;
 
 public partial class App : System.Windows.Application
 {
     public static MainViewModel? ViewModel { get; private set; }
-    public static ZapretService? Zapret { get; private set; }
+    public static DpiService? Dpi { get; private set; }
     public static TrayService? Tray { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -23,8 +23,8 @@ public partial class App : System.Windows.Application
             {
                 System.Windows.MessageBox.Show(
                     "Произошла ошибка, приложение продолжит работу.\n\n" + args.Exception.Message +
-                    "\n\nПодробности в crash.log рядом с ZapretGUI.exe.",
-                    "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "\n\nПодробности в crash.log рядом с Nokron.exe.",
+                    "Nokron DPI", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch { }
             args.Handled = true;
@@ -49,7 +49,7 @@ public partial class App : System.Windows.Application
         var gameTest = e.Args.Any(a => a.Equals("--gametest", StringComparison.OrdinalIgnoreCase));
         base.OnStartup(e);
 
-        // «всё в одном exe»: распаковываем встроенный payload в %LOCALAPPDATA%\ZapretGUI
+        // «всё в одном exe»: распаковываем встроенный payload в %LOCALAPPDATA%\Nokron
         try
         {
             if (PayloadExtractor.HasEmbeddedPayload())
@@ -63,8 +63,8 @@ public partial class App : System.Windows.Application
             WriteCrash("payload-extract", ex);
         }
 
-        Zapret = new ZapretService();
-        ViewModel = new MainViewModel(Zapret);
+        Dpi = new DpiService();
+        ViewModel = new MainViewModel(Dpi);
 
         if (selfTest)
         {
@@ -94,6 +94,22 @@ public partial class App : System.Windows.Application
         {
             _ = RunGameTestAsync();
         }
+        else if (e.Args.Any(a => a.Equals("--extra", StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = RunExtrasTestAsync();
+        }
+        else if (e.Args.Any(a => a.Equals("--render", StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = RunRenderTestAsync();
+        }
+        else if (e.Args.Any(a => a.Equals("--autopick", StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = RunAutoPickTestAsync();
+        }
+        else if (e.Args.Any(a => a.Equals("--matrix", StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = RunMatrixTestAsync();
+        }
         else
         {
             var wnd = new MainWindow();
@@ -109,24 +125,24 @@ public partial class App : System.Windows.Application
     {
         var sb = new StringBuilder();
         void W(string s) => sb.AppendLine(s);
-        var svcMgr = new ServiceManager(Zapret!);
-        var tester = new StrategyTester(Zapret!);
+        var svcMgr = new ServiceManager(Dpi!);
+        var tester = new StrategyTester(Dpi!);
         bool serviceWasRunning = false;
         try
         {
             W("BASELINETEST " + DateTime.Now.ToString("u"));
-            W("Наш zapret state до теста: " + Zapret!.State);
-            await Zapret!.StopAsync();
+            W("Наш nokron state до теста: " + Dpi!.State);
+            await Dpi!.StopAsync();
 
             var foreignService = await svcMgr.ExistsAsync();
             var path = foreignService ? await svcMgr.GetBinaryPathAsync() : "(нет)";
             serviceWasRunning = foreignService && await svcMgr.IsRunningAsync();
-            W("Чужая служба zapret: installed=" + foreignService + ", running=" + serviceWasRunning + ", path=" + path);
+            W("Чужая служба nokron: installed=" + foreignService + ", running=" + serviceWasRunning + ", path=" + path);
 
             if (serviceWasRunning)
             {
                 var (okStop, _) = await svcMgr.StopServiceAsync();
-                W("sc stop zapret -> " + okStop);
+                W("sc stop nokron -> " + okStop);
                 await Task.Delay(1500);
             }
             var foreign = System.Diagnostics.Process.GetProcessesByName("winws")
@@ -136,7 +152,7 @@ public partial class App : System.Windows.Application
 
             W("winws процессов сейчас: " + System.Diagnostics.Process.GetProcessesByName("winws").Length);
             var baseline = await tester.BaselineAsync(default);
-            W($"БАЗОВАЯ ПРОВЕРКА БЕЗ ZAPRET: доступно {baseline.Passed} из {baseline.Total}");
+            W($"БАЗОВАЯ ПРОВЕРКА БЕЗ ОБХОДА: доступно {baseline.Passed} из {baseline.Total}");
         }
         catch (Exception ex) { W("EXCEPTION: " + ex); }
         finally
@@ -146,13 +162,207 @@ public partial class App : System.Windows.Application
                 if (serviceWasRunning)
                 {
                     var (ok, _) = await svcMgr.StartServiceAsync();
-                    W("sc start zapret -> " + ok);
+                    W("sc start nokron -> " + ok);
                 }
             }
             catch { }
             try { File.WriteAllText(Path.Combine(AppPaths.Root, "baselinetest.log"), sb.ToString()); } catch { }
             Shutdown();
         }
+    }
+
+    private System.Threading.Tasks.Task RunRenderTestAsync()
+    {
+        var sb = new StringBuilder();
+        void W(string s) => sb.AppendLine(s);
+        try
+        {
+            W("RENDER " + DateTime.Now.ToString("u"));
+            var view = new Nokron.Views.ConnectView { Width = 420, Height = 640 };
+            view.Measure(new System.Windows.Size(420, 640));
+            view.Arrange(new System.Windows.Rect(0, 0, 420, 640));
+            view.UpdateLayout();
+
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(420, 640, 96, 96,
+                System.Windows.Media.PixelFormats.Pbgra32);
+            bmp.Render(view);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+            var path = Path.Combine(AppPaths.UserData, "ouroboros.png");
+            using (var fs = File.Create(path)) enc.Save(fs);
+            W("png=" + path + " bytes=" + new FileInfo(path).Length);
+
+            foreach (var name in new[] { "NebulaCore", "NebulaDots" })
+            {
+                var field = view.GetType().GetField(name,
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+                var el = field?.GetValue(view) as System.Windows.FrameworkElement;
+                if (el == null) { W(name + ": не найден"); continue; }
+                var b = el.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(0,0,el.ActualWidth,el.ActualHeight));
+                W($"{name}: bounds {b.X:0.#},{b.Y:0.#} {b.Width:0.#}x{b.Height:0.#}");
+            }
+        }
+        catch (Exception ex) { W("EXCEPTION: " + ex); }
+        try { File.WriteAllText(Path.Combine(AppPaths.UserData, "render.log"), sb.ToString()); } catch { }
+        Shutdown();
+        return Task.CompletedTask;
+    }
+
+    private async System.Threading.Tasks.Task RunAutoPickTestAsync()
+    {
+        var sb = new StringBuilder();
+        void W(string s) => sb.AppendLine(s);
+        try
+        {
+            W("AUTOPICK " + DateTime.Now.ToString("u"));
+            var vm = ViewModel!;
+            await vm.RefreshStrategiesAsync();
+            if (vm.Games.Count == 0) await vm.ScanGamesAsync();
+            var g = vm.Games.FirstOrDefault(x => x.Name.Contains("DARK SOULS", StringComparison.OrdinalIgnoreCase)) ?? vm.Games.FirstOrDefault();
+            vm.SelectedGame = g;
+            W("game=" + (g?.Name ?? "нет"));
+            var sw = DateTime.Now;
+            await vm.RunAutoPickAsync();
+            W("elapsed=" + (DateTime.Now - sw).TotalSeconds.ToString("0") + "s");
+            W("verdict=" + vm.AutoPickVerdict);
+            W($"discord={vm.DiscordCard.ValueText} ok={vm.DiscordCard.Ok} strategy={vm.DiscordCard.Strategy}");
+            W($"game={vm.GameCard.ValueText} ok={vm.GameCard.Ok} strategy={vm.GameCard.Strategy}");
+            W($"youtube={vm.YoutubeCard.ValueText} ok={vm.YoutubeCard.Ok} strategy={vm.YoutubeCard.Strategy}");
+            W("selected=" + vm.SelectedStrategy);
+            W("--- log ---");
+            foreach (var l in vm.AutoPickLog) W("  " + l);
+            await Dpi!.StopAsync();
+        }
+        catch (Exception ex) { W("EXCEPTION: " + ex); }
+        try { File.WriteAllText(Path.Combine(AppPaths.UserData, "autopick.log"), sb.ToString()); } catch { }
+        Shutdown();
+    }
+
+    private async System.Threading.Tasks.Task RunMatrixTestAsync()
+    {
+        var sb = new StringBuilder();
+        void W(string s) => sb.AppendLine(s);
+        try
+        {
+            W("MATRIX " + DateTime.Now.ToString("u"));
+            var vm = ViewModel!;
+            if (vm.Games.Count == 0) await vm.ScanGamesAsync();
+            var g = vm.Games.FirstOrDefault(x => x.Name.Contains("DARK SOULS", StringComparison.OrdinalIgnoreCase)) ?? vm.Games.FirstOrDefault();
+            if (g == null) { W("игр не найдено"); return; }
+            vm.SelectedGame = g;
+            vm.AutoLaunchGame = true;
+            W("game=" + g.Name);
+            var sw = DateTime.Now;
+            await vm.PickForGameAsync();
+            W("elapsed=" + (DateTime.Now - sw).TotalSeconds.ToString("0") + "s");
+            W("status=" + vm.GamesStatus);
+            W("summary=" + vm.GameSummary);
+            W("selected=" + vm.SelectedStrategy);
+            foreach (var r in vm.GameMatrix)
+                W($"  {r.FileName,-40} game={r.GameText,-12} yt={r.YoutubeText,-10} dc={r.DiscordText,-10} | {r.Verdict}");
+            await Dpi!.StopAsync();
+        }
+        catch (Exception ex) { W("EXCEPTION: " + ex); }
+        try { File.WriteAllText(Path.Combine(AppPaths.UserData, "matrix.log"), sb.ToString()); } catch { }
+        Shutdown();
+    }
+
+    private async System.Threading.Tasks.Task RunExtrasTestAsync()
+    {
+        var sb = new StringBuilder();
+        void W(string s) => sb.AppendLine(s);
+        try
+        {
+            W("EXTRAS " + DateTime.Now.ToString("u"));
+            var vm = ViewModel!;
+            W("Engine=" + EngineInfo.WinwsVersion());
+            W("WinwsCount=" + EngineInfo.RunningWinwsCount());
+            W("SettingsFile=" + AppPaths.SettingsFile + " exists=" + File.Exists(AppPaths.SettingsFile));
+            W("Lists=" + ListEditor.Describe());
+
+            vm.DomainInput = "https://test-domain.example/path?x=1";
+            W("Normalize=" + ListEditor.Normalize(vm.DomainInput));
+            vm.AddDomain(toExclude: false);
+            W("msg1=" + vm.ToolsStatus);
+            W("after add include: " + ListEditor.Describe());
+            vm.AddDomain(toExclude: true);
+            W("msg2=" + vm.ToolsStatus);
+            W("after add exclude: " + ListEditor.Describe());
+            vm.DomainInput = "test-domain.example";
+            vm.RemoveDomain();
+            W("after remove: " + ListEditor.Describe());
+
+            var dns = await new DnsCheck().RunAsync();
+            W("DNS servers=" + dns.Servers);
+            foreach (var d in dns.Details) W("  " + d);
+            W("DNS summary=" + dns.Summary);
+
+            await Task.Delay(2200);
+            W($"Traffic down={vm.TrafficDown} up={vm.TrafficUp} total={vm.TrafficTotal} spark={vm.SparkPoints.Count}");
+
+            var logFile = vm.ExportLog();
+            W("LogExport=" + logFile + " exists=" + File.Exists(logFile));
+
+            W("NextCandidate=" + vm.NextStrategyCandidate());
+            W("Vpn=" + string.Join(",", VpnDetector.ActiveVpns()));
+
+            var integ = IntegrityCheck.Run();
+            foreach (var i in integ) W("INT " + i.Line);
+            foreach (var c in ConflictDetector.Detect()) W("CONFLICT " + c);
+            W("Latency=" + await LatencyTest.MeasureAsync());
+            vm.AddTemplate("youtube");
+            W("AfterTemplate=" + ListEditor.Describe());
+            var (eok, emsg) = vm.ExportLists();
+            W("ExportLists=" + eok + " " + emsg);
+            await vm.BuildReportAsync();
+            W("ReportStatus=" + vm.ToolsStatus);
+            W("History=" + vm.ConnectionHistory.Count + " items");
+
+            W("Provider=" + ProviderHistory.ProviderKey());
+            var order = SmartScore.OrderSmart(vm.Strategies.Select(s => s.FileName), ProviderHistory.ProviderKey());
+            W("Order=" + string.Join(" | ", order.Take(6)));
+            foreach (var host in new[] { "www.youtube.com", "discord.com" })
+            {
+                var tls = await TlsProbe.HandshakeAsync(host);
+                W($"Tls {host}: ok={tls.Ok} {tls.Ms}ms {tls.Error}");
+            }
+            var sc = await SmartScore.EvaluateAsync("test", "www.youtube.com", System.Threading.CancellationToken.None);
+            W("ScoreSample=" + sc.Line);
+            vm.RefreshGoldenText();
+            W("Golden=" + vm.GoldenText);
+
+            var qos = new QosService { Log = s => W("QOSLOG " + s) };
+            var prio = await qos.ApplyPriorityAsync();
+            W($"QosPriority ok={prio.Ok} msg={prio.Message}");
+            W("QosRules=" + await qos.ListAsync());
+            var thr = await qos.ApplyThrottleAsync(5);
+            W($"QosThrottle ok={thr.Ok} msg={thr.Message}");
+            W("QosRules2=" + await qos.ListAsync());
+            var rem = await qos.RemoveAllAsync();
+            W($"QosRemove ok={rem.Ok} msg={rem.Message}");
+            W("QosRulesAfter=" + await qos.ListAsync());
+            W("RunningGames=" + string.Join(",", QosService.RunningGames()));
+
+            W("Stun=" + (await GameProbe.StunAsync()).Note + " ok=" + (await GameProbe.StunAsync()).Ok);
+            var media = await GameProbe.MediaAsync();
+            W($"Media youtube={media.Youtube.Ok}({media.Youtube.Ms}ms) discord={media.Discord.Ok}({media.Discord.Ms}ms)");
+            var tcp = await GameProbe.TcpAsync("steamcommunity.com", 443);
+            W($"TcpSteam ok={tcp.Ok} {tcp.Ms}ms");
+
+            if (vm.Games.Count == 0) await vm.ScanGamesAsync();
+            var g = vm.Games.FirstOrDefault(x => x.Name.Contains("DARK SOULS", StringComparison.OrdinalIgnoreCase)) ?? vm.Games.FirstOrDefault();
+            if (g != null)
+            {
+                W("Game=" + g.Name);
+                var live = await GameProbe.LiveTargetsAsync(g);
+                W("LiveTargets=" + live.Count + " " + string.Join(", ", live.Select(s => s.Host + ":" + s.Port)));
+                var cres = await GameProbe.GameAsync(live, preferUdp: live.Count == 0);
+                W($"GameProbe ok={cres.Ok} {cres.Ms}ms note={cres.Note}");
+            }
+        }
+        catch (Exception ex) { W("EXCEPTION: " + ex); }
+        try { File.WriteAllText(Path.Combine(AppPaths.UserData, "extras.log"), sb.ToString()); } catch { }
+        Shutdown();
     }
 
     private async System.Threading.Tasks.Task RunGameTestAsync()
@@ -226,7 +436,7 @@ public partial class App : System.Windows.Application
             W("Status=" + ViewModel!.TargetTestStatus);
             W("Selected=" + ViewModel!.SelectedStrategy + ", state=" + ViewModel!.State);
             foreach (var r in ViewModel!.TargetResults) W("  " + r.Line);
-            await Zapret!.StopAsync();
+            await Dpi!.StopAsync();
         }
         catch (Exception ex) { W("EXCEPTION: " + ex); }
         try { File.WriteAllText(Path.Combine(AppPaths.Root, "targettest.log"), sb.ToString()); } catch { }
@@ -246,13 +456,13 @@ public partial class App : System.Windows.Application
             int ok = 0, fail = 0;
             foreach (var name in names)
             {
-                await Zapret!.StopAsync();
-                var started = await Zapret!.StartAsync(name);
+                await Dpi!.StopAsync();
+                var started = await Dpi!.StartAsync(name);
                 await Task.Delay(700);
-                var alive = Zapret!.StartAsync != null && Zapret!.State == Services.ZapretState.Running;
-                W($"  [{(started && alive ? "V" : "X")}] {name} — started={started}, state={Zapret!.State}");
+                var alive = Dpi!.StartAsync != null && Dpi!.State == Services.DpiState.Running;
+                W($"  [{(started && alive ? "V" : "X")}] {name} — started={started}, state={Dpi!.State}");
                 if (started && alive) ok++; else fail++;
-                await Zapret!.StopAsync();
+                await Dpi!.StopAsync();
             }
             W($"ИТОГО: работает {ok}, не запустилось {fail}");
         }
@@ -307,34 +517,34 @@ public partial class App : System.Windows.Application
             W("ToolsStatus=" + vm.ToolsStatus);
 
             W("--- builtin strategy start (lists + ipset) ---");
-            var builtinName = ZapretGUI.Services.ZapretService.BuiltinListsStrategyName;
-            var started = await Zapret!.StartAsync(builtinName);
-            W("StartAsync(" + builtinName + ")=" + started + " state=" + Zapret!.State);
+            var builtinName = Nokron.Services.DpiService.BuiltinListsStrategyName;
+            var started = await Dpi!.StartAsync(builtinName);
+            W("StartAsync(" + builtinName + ")=" + started + " state=" + Dpi!.State);
             if (started)
             {
                 await Task.Delay(4000);
-                W("state after 4s=" + Zapret!.State + " winws processes=" + System.Diagnostics.Process.GetProcessesByName("winws").Length);
+                W("state after 4s=" + Dpi!.State + " winws processes=" + System.Diagnostics.Process.GetProcessesByName("winws").Length);
             }
-            await Zapret!.StopAsync();
+            await Dpi!.StopAsync();
             await Task.Delay(1000);
-            W("after stop state=" + Zapret!.State + " winws left=" + System.Diagnostics.Process.GetProcessesByName("winws").Length);
+            W("after stop state=" + Dpi!.State + " winws left=" + System.Diagnostics.Process.GetProcessesByName("winws").Length);
 
             W("--- game/ipset filter args ---");
-            Zapret!.GameFilterMode = GameFilterMode.Disabled;
-            Zapret!.IpsetFilter = true;
-            W("ARGS(disabled/ipset): " + Zapret!.BuildListsStrategyArgs().Length + " chars");
-            W("has --ipset=" + Zapret!.BuildListsStrategyArgs().Contains("--ipset="));
-            Zapret!.GameFilterMode = GameFilterMode.TcpAndUdp;
-            Zapret!.IpsetFilter = false;
-            var args = Zapret!.BuildListsStrategyArgs();
+            Dpi!.GameFilterMode = GameFilterMode.Disabled;
+            Dpi!.IpsetFilter = true;
+            W("ARGS(disabled/ipset): " + Dpi!.BuildListsStrategyArgs().Length + " chars");
+            W("has --ipset=" + Dpi!.BuildListsStrategyArgs().Contains("--ipset="));
+            Dpi!.GameFilterMode = GameFilterMode.TcpAndUdp;
+            Dpi!.IpsetFilter = false;
+            var args = Dpi!.BuildListsStrategyArgs();
             W("ARGS(game tcp+udp/no ipset): has --filter-tcp=1024-65535 -> " + args.Contains("--filter-tcp=1024-65535"));
             W("has --filter-udp=1024-65535 -> " + args.Contains("--filter-udp=1024-65535"));
             W("has --ipset= -> " + args.Contains("--ipset="));
             W("wf-tcp contains game range -> " + args.Contains("--wf-tcp=80,443,2053,2083,2087,2096,8443,1024-65535"));
-            Zapret!.GameFilterMode = GameFilterMode.Tcp;
-            var argsTcp = Zapret!.BuildListsStrategyArgs();
+            Dpi!.GameFilterMode = GameFilterMode.Tcp;
+            var argsTcp = Dpi!.BuildListsStrategyArgs();
             W("TCP-only: has --filter-tcp=1024-65535 -> " + argsTcp.Contains("--filter-tcp=1024-65535") + ", udp game -> " + argsTcp.Contains("--filter-udp=1024-65535"));
-            Zapret!.GameFilterMode = GameFilterMode.Disabled;
+            Dpi!.GameFilterMode = GameFilterMode.Disabled;
 
             W("--- журнал (last 40 lines) ---");
             foreach (var line in vm.Log.Reverse().Take(40).Reverse()) W("  " + line);
@@ -364,7 +574,7 @@ public partial class App : System.Windows.Application
                 W("  " + s.FileName + " -> " + (string.IsNullOrEmpty(s.TestSummary) ? "(нет результата)" : s.TestSummary));
             W("Progress=" + ViewModel!.AutoSelectProgress);
             W("IsAutoSelecting=" + ViewModel!.IsAutoSelecting);
-            await Zapret!.StopAsync();
+            await Dpi!.StopAsync();
         }
         catch (Exception ex) { W("EXCEPTION: " + ex); }
         try { File.WriteAllText(Path.Combine(AppPaths.Root, "autotest.log"), sb.ToString()); } catch { }
@@ -373,7 +583,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try { Zapret?.StopAsync().GetAwaiter().GetResult(); } catch { }
+        try { Dpi?.StopAsync().GetAwaiter().GetResult(); } catch { }
         try { Tray?.Dispose(); } catch { }
         base.OnExit(e);
     }
@@ -439,9 +649,7 @@ public partial class App : System.Windows.Application
                 W("WindowTitle=" + wnd.Title);
                 W("IsAdmin=" + ViewModel!.IsAdmin);
                 W("AdminBanner=" + wnd.AdminBanner.Visibility);
-                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) +
-                  " games=" + (wnd.ViewGames != null) + " tools=" + (wnd.ViewTools != null) +
-                  " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
+                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) + " games=" + (wnd.ViewGames != null) + " qos=" + (wnd.ViewQos != null) + " tools=" + (wnd.ViewTools != null) + " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
                 W("Connect visible=" + wnd.ViewConnect.Visibility);
                 W("Strategies count in VM=" + ViewModel!.Strategies.Count);
                 W("SelectedStrategy=" + ViewModel!.SelectedStrategy);
@@ -463,8 +671,7 @@ public partial class App : System.Windows.Application
                 W("After Navigate(0): connect=" + wnd.ViewConnect.Visibility);
                 W("SidebarItemActive applied=" + ReferenceEquals(wnd.BtnConnect.Style, wnd.FindResource("SidebarItemActive")));
                 W("SidebarItem inactive on others=" + ReferenceEquals(wnd.BtnStrat.Style, wnd.FindResource("SidebarItem")));
-                W("Sidebar texts=[" + wnd.BtnConnect.Content + "|" + wnd.BtnStrat.Content + "|" + wnd.BtnGames.Content + "|" +
-                  wnd.BtnTools.Content + "|" + wnd.BtnSettings.Content + "|" + wnd.BtnLog.Content + "]");
+                W("Sidebar texts=[" + wnd.BtnConnect.Content + "|" + wnd.BtnStrat.Content + "|" + wnd.BtnGames.Content + "|" + wnd.BtnQos.Content + "|" + wnd.BtnTools.Content + "|" + wnd.BtnSettings.Content + "|" + wnd.BtnLog.Content + "]");
                 W("AdminStatusText=" + wnd.AdminStatus.Text);
                 W("AutoSelectButtonPresent=" + (wnd.ViewStrat != null));
                 W("CanAutoSelect=" + ViewModel!.CanAutoSelect);
@@ -498,12 +705,9 @@ public partial class App : System.Windows.Application
                 W($"TargetRow: input h={input.ActualHeight:0.#} y={iy:0.#}, button h={go.ActualHeight:0.#} y={gy:0.#}, " +
                   $"sameLevel={Math.Abs(iy - gy) < 1.5}, inputWidth={input.ActualWidth:0.#}");
                 wnd.Navigate(0);
-                W("Mascot animations live: iris=" + wnd.Mascot.IrisShift.HasAnimatedProperties +
-                  " blink=" + wnd.Mascot.Blink.HasAnimatedProperties +
-                  " pupil=" + wnd.Mascot.PupilShift.HasAnimatedProperties);
                 W("TargetParseUrls=" + string.Join(" | ",
                     new[] { "https://rutracker.org", "1.2.3.4:27015", "discord.com:443", "site.com" }
-                        .Select(s => { try { var t = ZapretGUI.Services.TargetSpec.Parse(s); return t.Description; } catch (Exception ex) { return "ERR:" + ex.Message; } })));
+                        .Select(s => { try { var t = Nokron.Services.TargetSpec.Parse(s); return t.Description; } catch (Exception ex) { return "ERR:" + ex.Message; } })));
                 wnd.MinimizeToTrayTest();
                 W("TrayCreated=" + MainWindowTrayCreated);
             }
@@ -521,7 +725,7 @@ public partial class App : System.Windows.Application
         int count = 0;
         foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root))
         {
-            if (child is ZapretGUI.Views.InfoIcon) count++;
+            if (child is Nokron.Views.InfoIcon) count++;
             if (child is System.Windows.DependencyObject dep) count += CountInfoIcons(dep);
         }
         return count;
@@ -536,8 +740,8 @@ public partial class App : System.Windows.Application
             W("SELFTEST " + DateTime.Now.ToString("u"));
             W("IsAdmin=" + ViewModel!.IsAdmin);
             W("BaseDir=" + AppPaths.Root);
-            W("StrategiesDir=" + Zapret!.StrategiesDir);
-            var list = Zapret.ScanStrategies();
+            W("StrategiesDir=" + Dpi!.StrategiesDir);
+            var list = Dpi.ScanStrategies();
             W("Strategies found=" + list.Count + " [" + string.Join(", ", list) + "]");
             W("Winws present=" + File.Exists(Path.Combine(AppPaths.Root, "winws.exe")));
             W("WinDivert dll present=" + File.Exists(Path.Combine(AppPaths.Root, "WinDivert.dll")));
@@ -550,12 +754,12 @@ public partial class App : System.Windows.Application
 
             if (list.Count > 0)
             {
-                var ok = await Zapret.StartAsync(list[0]);
-                W("StartAsync returned=" + ok + " state=" + Zapret.State);
+                var ok = await Dpi.StartAsync(list[0]);
+                W("StartAsync returned=" + ok + " state=" + Dpi.State);
                 await System.Threading.Tasks.Task.Delay(1500);
-                W("State after 1.5s=" + Zapret.State);
-                await Zapret.StopAsync();
-                W("State after stop=" + Zapret.State);
+                W("State after 1.5s=" + Dpi.State);
+                await Dpi.StopAsync();
+                W("State after stop=" + Dpi.State);
                 await System.Threading.Tasks.Task.Delay(800);
                 var leftover = System.Diagnostics.Process.GetProcessesByName("winws").Length;
                 W("winws processes left after stop=" + leftover);

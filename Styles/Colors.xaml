@@ -1,17 +1,18 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Тёплая приглушённо-оранжевая тема -->
-    <Color x:Key="BgColor">#191512</Color>
-    <Color x:Key="PanelColor">#231C17</Color>
-    <Color x:Key="PanelHoverColor">#2E251D</Color>
-    <Color x:Key="DividerColor">#3B2E23</Color>
-    <Color x:Key="AccentColor">#D98324</Color>
-    <Color x:Key="AccentSoftColor">#E9A85F</Color>
-    <Color x:Key="AccentDarkColor">#B66A15</Color>
-    <Color x:Key="TextPrimaryColor">#F3EADF</Color>
-    <Color x:Key="TextSecondaryColor">#B3A091</Color>
-    <Color x:Key="DangerColor">#D9603F</Color>
-    <Color x:Key="OkColor">#7FB069</Color>
+    <!-- Nokron: подземный город под звёздным небом.
+         Палитра оригинальная: глубокий индиго, камень, лунный свет. -->
+    <Color x:Key="BgColor">#0D0F17</Color>
+    <Color x:Key="PanelColor">#151827</Color>
+    <Color x:Key="PanelHoverColor">#1E2233</Color>
+    <Color x:Key="DividerColor">#272C40</Color>
+    <Color x:Key="AccentColor">#9BB0FF</Color>
+    <Color x:Key="AccentSoftColor">#C3CFFF</Color>
+    <Color x:Key="AccentDarkColor">#6E85D6</Color>
+    <Color x:Key="TextPrimaryColor">#E9ECF8</Color>
+    <Color x:Key="TextSecondaryColor">#9AA2C0</Color>
+    <Color x:Key="DangerColor">#E06C75</Color>
+    <Color x:Key="OkColor">#8FD4A8</Color>
 
     <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}"/>
     <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}"/>
@@ -26,8 +27,14 @@
     <SolidColorBrush x:Key="OkBrush" Color="{StaticResource OkColor}"/>
 
     <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#E9A85F" Offset="0"/>
-        <GradientStop Color="#D98324" Offset="0.55"/>
-        <GradientStop Color="#B66A15" Offset="1"/>
+        <GradientStop Color="#C3CFFF" Offset="0"/>
+        <GradientStop Color="#9BB0FF" Offset="0.55"/>
+        <GradientStop Color="#6E85D6" Offset="1"/>
     </LinearGradientBrush>
+
+    <!-- «Звёздное небо» Нокрона: едва заметные точки на фоне -->
+    <RadialGradientBrush x:Key="SkyBrush" GradientOrigin="0.3,0.1" Center="0.3,0.1" RadiusX="1.1" RadiusY="1.1">
+        <GradientStop Color="#1B2035" Offset="0"/>
+        <GradientStop Color="#0D0F17" Offset="0.75"/>
+    </RadialGradientBrush>
 </ResourceDictionary>

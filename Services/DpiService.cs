@@ -6,9 +6,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
-public enum ZapretState { Stopped, Starting, Running, Error }
+public enum DpiState { Stopped, Starting, Running, Error }
 
 public enum GameFilterMode { Disabled = 0, TcpAndUdp = 1, Tcp = 2, Udp = 3 }
 
@@ -18,15 +18,15 @@ public class BuiltinStrategy
     public string Description { get; init; } = string.Empty;
 }
 
-public class ZapretService
+public class DpiService
 {
     private Process? _proc;
     public Action<string> Log { get; set; } = s => { };
-    public ZapretState State { get; private set; } = ZapretState.Stopped;
-    public event Action<ZapretState>? StateChanged;
+    public DpiState State { get; private set; } = DpiState.Stopped;
+    public event Action<DpiState>? StateChanged;
     public string SelectedStrategy { get; set; } = string.Empty;
 
-    // ---- Режимы фильтрации (аналог пунктов меню оригинального GUI) ----
+    // ---- Режимы фильтрации (аналог пунктов меню интерфейса) ----
     public GameFilterMode GameFilterMode { get; set; } = GameFilterMode.Disabled;
     public bool GameFilterEnabled => GameFilterMode != GameFilterMode.Disabled;
     public string GameFilterTcpRange { get; set; } = "1024-65535";
@@ -40,25 +40,23 @@ public class ZapretService
 
     public const string BuiltinListsStrategyName = "general (lists и ipset)";
     public const string BuiltinGameStrategyName = "ИГРЫ (Steam/DS3, без ipset)";
+    public const string BuiltinDs3StrategyName = "DARK SOULS (порт 50050)";
+    public const string BuiltinEosStrategyName = "EPIC / Space Marine 2 (EOS)";
+    public const string BuiltinAllInOneStrategyName = "EPIC + YouTube + Discord";
 
     public IReadOnlyList<BuiltinStrategy> BuiltinStrategies => new List<BuiltinStrategy>
     {
         new BuiltinStrategy
         {
-            Name = BuiltinListsStrategyName,
-            Description = "Полная стратегия с hostlist/ipset из папки lists и поддержкой Game Filter — как general.bat в оригинальном Zapret GUI."
-        },
-        new BuiltinStrategy
-        {
-            Name = BuiltinGameStrategyName,
-            Description = "Игровой профиль: все порты 1024-65535 (UDP fake, TCP split) БЕЗ ipset — для игр, чьи серверы не в списках (Steam, Dark Souls III, кооператив)."
+            Name = BuiltinAllInOneStrategyName,
+            Description = "Epic Online Services (Space Marine 2) + Discord (голос и медиа) + YouTube/Google + Dark Souls в одном профиле. Порты не пересекаются, голос Discord не заливается фейками."
         }
     };
 
     public bool IsBuiltin(string name) => BuiltinStrategies.Any(b => b.Name == name);
 
     /// <summary>Состояние может меняться из потока завершения процесса — уведомляем UI-поток.</summary>
-    private void RaiseState(ZapretState state)
+    private void RaiseState(DpiState state)
     {
         var handler = StateChanged;
         if (handler == null) return;
@@ -90,8 +88,8 @@ public class ZapretService
 
     public async Task<bool> StartAsync(string strategyName)
     {
-        if (State == ZapretState.Running || State == ZapretState.Starting) return false;
-        State = ZapretState.Starting; RaiseState(State);
+        if (State == DpiState.Running || State == DpiState.Starting) return false;
+        State = DpiState.Starting; RaiseState(State);
         Log($"[{DateTime.Now:HH:mm:ss}] Запуск стратегии: {strategyName}");
         try
         {
@@ -102,13 +100,17 @@ public class ZapretService
                 if (missing.Count > 0)
                 {
                     Log($"[ERR] Не хватает файлов для встроенной стратегии: {string.Join(", ", missing)}");
-                    State = ZapretState.Error; RaiseState(State);
+                    State = DpiState.Error; RaiseState(State);
                     return false;
                 }
                 psi = new ProcessStartInfo
                 {
                     FileName = Path.Combine(BaseDir, "winws.exe"),
-                    Arguments = strategyName == BuiltinGameStrategyName ? BuildGameStrategyArgs() : BuildListsStrategyArgs(),
+                    Arguments = strategyName == BuiltinGameStrategyName ? BuildGameStrategyArgs()
+                              : strategyName == BuiltinDs3StrategyName ? BuildDs3StrategyArgs()
+                              : strategyName == BuiltinEosStrategyName ? BuildEosStrategyArgs()
+                              : strategyName == BuiltinAllInOneStrategyName ? BuildAllInOneStrategyArgs()
+                              : BuildListsStrategyArgs(),
                     WorkingDirectory = BaseDir,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -122,7 +124,7 @@ public class ZapretService
                 if (!File.Exists(strategyPath))
                 {
                     Log($"[ERR] Стратегия не найдена: {strategyPath}");
-                    State = ZapretState.Error; RaiseState(State);
+                    State = DpiState.Error; RaiseState(State);
                     return false;
                 }
                 psi = new ProcessStartInfo
@@ -148,9 +150,9 @@ public class ZapretService
             _proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log("[winws] " + e.Data); };
             _proc.Exited += (_, _) =>
             {
-                if (State == ZapretState.Running || State == ZapretState.Starting)
+                if (State == DpiState.Running || State == DpiState.Starting)
                 {
-                    State = ZapretState.Stopped; RaiseState(State);
+                    State = DpiState.Stopped; RaiseState(State);
                     Log($"[{DateTime.Now:HH:mm:ss}] Процесс завершился.");
                 }
             };
@@ -160,11 +162,11 @@ public class ZapretService
             await Task.Delay(1800);
             if (_proc.HasExited)
             {
-                State = ZapretState.Error; RaiseState(State);
+                State = DpiState.Error; RaiseState(State);
                 Log($"[ERR] Процесс завершился сразу (код {_proc.ExitCode}). Частая причина — нет прав администратора.");
                 return false;
             }
-            State = ZapretState.Running; RaiseState(State);
+            State = DpiState.Running; RaiseState(State);
             SelectedStrategy = strategyName;
             Log($"[{DateTime.Now:HH:mm:ss}] Подключено: {strategyName}");
             return true;
@@ -172,7 +174,7 @@ public class ZapretService
         catch (Exception ex)
         {
             Log($"[ERR] StartAsync: {ex.Message}");
-            State = ZapretState.Error; RaiseState(State);
+            State = DpiState.Error; RaiseState(State);
             return false;
         }
     }
@@ -194,19 +196,169 @@ public class ZapretService
         var tcpGame = string.IsNullOrWhiteSpace(GameFilterTcpRange) ? "1024-65535" : GameFilterTcpRange;
         var udpGame = string.IsNullOrWhiteSpace(GameFilterUdpRange) ? "1024-65535" : GameFilterUdpRange;
 
-        sb.Append($"--wf-tcp=80,443,27015-27050,{tcpGame} --wf-udp=443,{udpGame} ");
+        sb.Append($"--wf-tcp=80,443,50050,27015-27050,{tcpGame} --wf-udp=443,50050,{udpGame} ");
 
         // веб — как обычно, по спискам
         sb.Append($"--filter-udp=443 {hostIn} --dpi-desync=fake --dpi-desync-repeats=6 " +
                   $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\" --new ");
         sb.Append($"--filter-tcp=80,443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
                   "--dpi-desync-repeats=6 --new ");
+        // сервер логина/матчмейкинга Bandai Namco (Dark Souls II/III) — TCP 50050
+        sb.Append("--filter-tcp=50050 --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8 --new ");
         // Steam-сеть (TCP)
         sb.Append("--filter-tcp=27015-27050 --dpi-desync=split2 --dpi-desync-split-pos=1 " +
                   "--dpi-desync-any-protocol=1 --dpi-desync-cutoff=n4 --new ");
         // игры (UDP) — главный профиль для Dark Souls III / кооператива
         sb.Append($"--filter-udp={udpGame} --dpi-desync=fake --dpi-desync-repeats=10 --dpi-desync-any-protocol=1 " +
                   $"--dpi-desync-cutoff=n3 --dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\"");
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Всё в одном (щадящая версия): Epic Online Services (Space Marine 2) + Discord +
+    /// YouTube/Google + Dark Souls. Отличие от первой версии: НЕТ захвата всего UDP
+    /// 1024-65535 и НЕТ fake для голоса Discord — именно они рвали голос и YouTube.
+    /// Диапазоны портов не пересекаются, каждый поток обрабатывается одним профилем.
+    /// </summary>
+    public string BuildAllInOneStrategyArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var sb = new StringBuilder();
+
+        var eosList = Path.Combine(ListsDir, "list-epic.txt");
+        var eosArg = File.Exists(eosList) ? $"--hostlist=\"{eosList}\" " : string.Empty;
+
+        string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
+
+        // только нужные порты: никакого catch-all по всему UDP
+        sb.Append("--wf-tcp=80,443,2053,2083,2087,2096,8443,50050,27015-27050 " +
+                  "--wf-udp=443,19294-19344,50000-50100,3478,4379,6250,12000-65000 ");
+
+        // 1) Epic Online Services (Space Marine 2) — логин и матчмейкинг
+        sb.Append($"--filter-tcp=443 {eosArg}--hostlist-exclude=\"{lists}list-exclude.txt\" " +
+                  $"--hostlist-exclude=\"{lists}list-exclude-user.txt\" --dpi-desync=fake,multisplit " +
+                  "--dpi-desync-split-seqovl=681 --dpi-desync-split-pos=1 --dpi-desync-fooling=ts " +
+                  "--dpi-desync-repeats=8 " +
+                  $"--dpi-desync-split-seqovl-pattern=\"{bin}tls_clienthello_www_google_com.bin\" " +
+                  "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com --new ");
+
+        // 2) YouTube / Google
+        sb.Append($"--filter-tcp=443 --hostlist=\"{lists}list-google.txt\" --ip-id=zero --dpi-desync=fake,multisplit " +
+                  "--dpi-desync-split-seqovl=681 --dpi-desync-split-pos=1 --dpi-desync-fooling=ts " +
+                  "--dpi-desync-repeats=8 " +
+                  $"--dpi-desync-split-seqovl-pattern=\"{bin}tls_clienthello_www_google_com.bin\" " +
+                  "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com --new ");
+
+        // 3) обычный веб по общим спискам
+        sb.Append($"--filter-tcp=80,443 {hostIn} --dpi-desync=fake,multisplit --dpi-desync-split-seqovl=681 " +
+                  "--dpi-desync-split-pos=1 --dpi-desync-fooling=ts --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-split-seqovl-pattern=\"{bin}tls_clienthello_4pda_to.bin\" " +
+                  "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com " +
+                  $"--dpi-desync-fake-http=\"{bin}tls_clienthello_www_sferum_ru.bin\" --new ");
+
+        // 4) Discord — медиа по TLS
+        sb.Append("--filter-tcp=2053,2083,2087,2096,8443 --hostlist-domains=discord.media --dpi-desync=fake,multisplit " +
+                  "--dpi-desync-split-seqovl=681 --dpi-desync-split-pos=1 --dpi-desync-fooling=ts " +
+                  "--dpi-desync-repeats=8 " +
+                  $"--dpi-desync-split-seqovl-pattern=\"{bin}tls_clienthello_www_google_com.bin\" " +
+                  "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com --new ");
+
+        // 5) Dark Souls II/III — сервер логина
+        sb.Append("--filter-tcp=50050 --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8 --new ");
+
+        // 6) QUIC (YouTube/веб) — только по спискам
+        sb.Append($"--filter-udp=443 --hostlist=\"{lists}list-google.txt\" --hostlist=\"{lists}list-general.txt\" " +
+                  $"--hostlist=\"{lists}list-general-user.txt\" --hostlist-exclude=\"{lists}list-exclude.txt\" " +
+                  $"--hostlist-exclude=\"{lists}list-exclude-user.txt\" --dpi-desync=fake --dpi-desync-repeats=11 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\" --new ");
+
+        // 7) Discord голос/STUN — БЕЗ fake-флуда и без l7 (голос шифрован, l7 его не ловит)
+        sb.Append("--filter-udp=19294-19344,50000-50100 --dpi-desync=fake --dpi-desync-repeats=6 --new ");
+
+        // 8) EOS relay (STUN/TURN)
+        sb.Append("--filter-udp=3478,4379,6250 --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-any-protocol=1 " +
+                  $"--dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+
+        // 9) P2P Space Marine 2 — диапазон разорван вокруг портов Discord, чтобы не пересекаться
+        sb.Append("--filter-udp=12000-49999,50101-65000 --dpi-desync=fake --dpi-desync-repeats=6 " +
+                  "--dpi-desync-any-protocol=1 --dpi-desync-cutoff=n3 " +
+                  $"--dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\"");
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Epic Online Services (Warhammer 40,000: Space Marine 2, Fortnite, Rocket League и др.).
+    /// Логин и матчмейкинг — HTTPS 443 к доменам Epic, транспорт — UDP relay 3478/4379/6250
+    /// и P2P 12000-65000. Без обхода игра «не подключает сеть».
+    /// </summary>
+    public string BuildEosStrategyArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var sb = new StringBuilder();
+
+        // домены Epic/EOS — отдельным hostlist, чтобы обход срабатывал именно на них
+        var eosList = Path.Combine(ListsDir, "list-epic.txt");
+        var eosArg = File.Exists(eosList) ? $"--hostlist=\"{eosList}\" " : string.Empty;
+
+        string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
+
+        sb.Append("--wf-tcp=80,443,50050 --wf-udp=443,3478,4379,6250,12000-65000,1024-65535 ");
+
+        // HTTPS к Epic (логин, EOS SDK, матчмейкинг)
+        sb.Append($"--filter-tcp=443 {eosArg}{hostEx} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8 --new ");
+        // обычный веб по спискам
+        sb.Append($"--filter-tcp=80,443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --new ");
+        // QUIC
+        sb.Append($"--filter-udp=443 {hostIn} --dpi-desync=fake --dpi-desync-repeats=6 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\" --new ");
+        // EOS relay: STUN/TURN 3478, 4379, 6250
+        sb.Append("--filter-udp=3478,4379,6250 --dpi-desync=fake --dpi-desync-repeats=10 " +
+                  $"--dpi-desync-any-protocol=1 --dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+        // P2P/кооператив Space Marine 2
+        sb.Append("--filter-udp=12000-65000 --dpi-desync=fake --dpi-desync-repeats=10 " +
+                  $"--dpi-desync-any-protocol=1 --dpi-desync-cutoff=n3 " +
+                  $"--dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+        // остальной игровой UDP на всякий случай
+        sb.Append("--filter-udp=1024-65535 --dpi-desync=fake --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-any-protocol=1 --dpi-desync-cutoff=n3 " +
+                  $"--dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\"");
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Отдельный профиль только под сервер логина Dark Souls II/III (TCP 50050).
+    /// Нужен, когда обход применяется точечно, не трогая остальной трафик.
+    /// </summary>
+    public string BuildDs3StrategyArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var sb = new StringBuilder();
+
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" " +
+                        $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+
+        sb.Append("--wf-tcp=80,443,50050 --wf-udp=443,50050 ");
+        sb.Append($"--filter-udp=443 {hostIn} --dpi-desync=fake --dpi-desync-repeats=6 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\" --new ");
+        sb.Append($"--filter-tcp=80,443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --new ");
+        // логин Dark Souls II/III
+        sb.Append("--filter-tcp=50050 --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8 --new ");
+        sb.Append("--filter-udp=50050 --dpi-desync=fake --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-any-protocol=1 --dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\"");
 
         return sb.ToString();
     }
@@ -297,6 +449,7 @@ public class ZapretService
         Check(Path.Combine(ListsDir, "list-general.txt"), "lists\\list-general.txt");
         Check(Path.Combine(ListsDir, "list-exclude.txt"), "lists\\list-exclude.txt");
         Check(Path.Combine(ListsDir, "list-google.txt"), "lists\\list-google.txt");
+        Check(Path.Combine(ListsDir, "list-epic.txt"), "lists\\list-epic.txt");
         if (IpsetFilter) Check(Path.Combine(ListsDir, "ipset-all.txt"), "lists\\ipset-all.txt");
         return need;
     }
@@ -333,7 +486,7 @@ public class ZapretService
         finally
         {
             _proc = null;
-            State = ZapretState.Stopped; RaiseState(State);
+            State = DpiState.Stopped; RaiseState(State);
             Log($"[{DateTime.Now:HH:mm:ss}] Остановлено.");
         }
         return Task.CompletedTask;

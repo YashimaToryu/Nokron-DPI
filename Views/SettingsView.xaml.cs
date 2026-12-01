@@ -1,9 +1,9 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using ZapretGUI.Services;
+using Nokron.Services;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class SettingsView : System.Windows.Controls.UserControl
 {
@@ -12,7 +12,26 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         InitializeComponent();
         DataContext = App.ViewModel;
         if (App.ViewModel != null && string.IsNullOrWhiteSpace(App.ViewModel.StrategiesFolder))
-            App.ViewModel.StrategiesFolder = App.Zapret?.StrategiesDir ?? string.Empty;
+            App.ViewModel.StrategiesFolder = App.Dpi?.StrategiesDir ?? string.Empty;
+    }
+
+    private void SaveGolden_Click(object sender, RoutedEventArgs e) => App.ViewModel?.SaveGolden();
+    private void ClearGolden_Click(object sender, RoutedEventArgs e) => App.ViewModel?.ClearGolden();
+
+    private void BrowsePre_Click(object sender, RoutedEventArgs e) => PickScript(true);
+    private void BrowsePost_Click(object sender, RoutedEventArgs e) => PickScript(false);
+
+    private void PickScript(bool pre)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = pre ? "Скрипт перед запуском" : "Скрипт после остановки",
+            Filter = "Скрипты (*.bat;*.cmd;*.ps1)|*.bat;*.cmd;*.ps1|Все файлы (*.*)|*.*",
+            CheckFileExists = true,
+        };
+        if (dlg.ShowDialog() != true || App.ViewModel == null) return;
+        if (pre) App.ViewModel.PreScript = dlg.FileName;
+        else App.ViewModel.PostScript = dlg.FileName;
     }
 
     private void OpenAppFolder_Click(object sender, RoutedEventArgs e)
@@ -39,7 +58,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK && App.ViewModel != null)
         {
             App.ViewModel.StrategiesFolder = dlg.SelectedPath;
-            App.Zapret?.Log($"[{System.DateTime.Now:HH:mm:ss}] Папка стратегий: {dlg.SelectedPath}");
+            App.Dpi?.Log($"[{System.DateTime.Now:HH:mm:ss}] Папка стратегий: {dlg.SelectedPath}");
             _ = App.ViewModel.RefreshStrategiesAsync();
         }
     }

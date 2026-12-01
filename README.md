@@ -1,6 +1,6 @@
-# Zapret GUI — графическая оболочка для zapret (обход DPI)
+# Nokron DPI — графическая оболочка для обходчик DPI (обход DPI)
 
-Оболочка на C# / .NET 8 / WPF для утилиты [zapret](https://github.com/bol-van/zapret):
+Оболочка на C# / .NET 8 / WPF для утилиты [обходчик DPI](https://github.com/bol-van/обходчик DPI):
 запуск и остановка обхода DPI в один клик, 29 стратегий, автоподбор рабочей,
 подбор стратегии под конкретный сайт и под серверы игры Steam, трей, автозапуск.
 
@@ -11,7 +11,7 @@
 - **Подключение** — большая кнопка, статусы (отключено / подключение / защищено / ошибка),
   выбранная стратегия.
 - **Стратегии** — 29 штук: встроенные профили, 21 стратегия из пака
-  [zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube), свои .bat.
+  [оригинальный набор стратегий](https://github.com/Flowseal/оригинальный набор стратегий), свои .bat.
   - «Автоподбор» — перебирает все стратегии по Discord/YouTube/Google и оставляет быстрейшую.
   - «Сайт или сервер» — вставляете адрес, приложение проверяет все стратегии именно на нём.
 - **Игры** — читает установленные игры Steam, включает игровой фильтр, ищет серверы игры
@@ -36,7 +36,7 @@ dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained false -o publish
 ```
 
-Публикация «всё в одном exe» (внутри payload.zip, распаковывается в %LOCALAPPDATA%\ZapretGUI):
+Публикация «всё в одном exe» (внутри payload.zip, распаковывается в %LOCALAPPDATA%\Nokron):
 
 ```powershell
 dotnet publish -c Release -r win-x64 --self-contained true `
@@ -50,7 +50,7 @@ dotnet publish -c Release -r win-x64 --self-contained true `
 Strategies\      .bat-стратегии (можно добавлять свои)
 Lists\           домены и ipset-списки
 Fakes\           фейковые пакеты .bin
-Services\        ZapretService, StrategyTester, SteamLibrary, DiagnosticsService, TrayService…
+Services\        NokronService, StrategyTester, SteamLibrary, DiagnosticsService, TrayService…
 ViewModels\      MainViewModel (MVVM)
 Views\           экраны: Connect, Strategies, Games, Tools, Settings, Log
 Styles\          Colors.xaml, Controls.xaml
@@ -64,8 +64,8 @@ Styles\          Colors.xaml, Controls.xaml
 
 В поставке используются сторонние компоненты:
 
-- **zapret** (winws.exe) — MIT, © bol-van, Flowseal. <https://github.com/bol-van/zapret>
-- **Стратегии zapret-discord-youtube** — MIT, © Flowseal.
+- **обходчик DPI** (winws.exe) — MIT, © bol-van, Flowseal. <https://github.com/bol-van/обходчик DPI>
+- **Стратегии оригинальный набор стратегий** — MIT, © Flowseal.
 - **WinDivert** (WinDivert.dll / WinDivert64.sys) — LGPLv3 / GPLv3, © Basil (reqrypt.org).
 
 Тексты лицензий — в папке `licenses/` и в файле THIRD-PARTY-NOTICES.txt.

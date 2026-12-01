@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace ZapretGUI.Views;
+namespace Nokron.Views;
 
 public partial class InfoIcon : System.Windows.Controls.UserControl
 {

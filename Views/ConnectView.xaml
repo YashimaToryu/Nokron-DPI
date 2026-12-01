@@ -1,4 +1,4 @@
-<UserControl x:Class="ZapretGUI.Views.ConnectView"
+<UserControl x:Class="Nokron.Views.ConnectView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
@@ -16,7 +16,7 @@
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Grid>
-                                <Ellipse x:Name="Bg" Fill="#262A2F" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="2"/>
+                                <Ellipse x:Name="Bg" Fill="#151827" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="2"/>
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Grid>
                             <ControlTemplate.Triggers>
@@ -31,7 +31,7 @@
                                     <Setter TargetName="Bg" Property="Stroke" Value="{StaticResource AccentBrush}"/>
                                     <Setter TargetName="Bg" Property="Effect">
                                         <Setter.Value>
-                                            <DropShadowEffect Color="#3DDC97" BlurRadius="42" ShadowDepth="0" Opacity="0.75"/>
+                                            <DropShadowEffect Color="#9BB0FF" BlurRadius="44" ShadowDepth="0" Opacity="0.7"/>
                                         </Setter.Value>
                                     </Setter>
                                 </DataTrigger>
@@ -39,22 +39,368 @@
                                     <Setter TargetName="Bg" Property="Stroke" Value="{StaticResource DangerBrush}"/>
                                     <Setter TargetName="Bg" Property="Effect">
                                         <Setter.Value>
-                                            <DropShadowEffect Color="#FF5C5C" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/>
+                                            <DropShadowEffect Color="#E06C75" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/>
                                         </Setter.Value>
                                     </Setter>
                                 </DataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <TextBlock x:Name="PowerIcon" FontSize="56" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets"
-                               Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <!-- Туманность: спиральное облако точек, мерцание и медленное вращение -->
+                <Viewbox Width="120" Height="120" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Canvas Width="128" Height="128">
+                        <!-- внешнее свечение на весь круг -->
+                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="124" Height="124" Opacity="0.6">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#6E7BFF" Offset="0"/>
+                                    <GradientStop Color="#39406E" Offset="0.5"/>
+                                    <GradientStop Color="#00000000" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                            <Ellipse.Effect>
+                                <BlurEffect Radius="14"/>
+                            </Ellipse.Effect>
+                        </Ellipse>
+
+                        <Canvas x:Name="NebulaRoot" Width="128" Height="128" RenderTransformOrigin="0.5,0.5">
+                            <Canvas.RenderTransform>
+                                <RotateTransform x:Name="NebulaSpin" Angle="0"/>
+                            </Canvas.RenderTransform>
+                            <Canvas x:Name="NebulaLayer1" Width="128" Height="128">
+                                <Ellipse Canvas.Left="38.99" Canvas.Top="47.53" Width="1.76" Height="1.76" Fill="#C3CFFF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="58.59" Canvas.Top="104.41" Width="1.25" Height="1.25" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="52.29" Canvas.Top="92.88" Width="1.55" Height="1.55" Fill="#9BB0FF" Opacity="0.55"/>
+                                <Ellipse Canvas.Left="67.32" Canvas.Top="101.37" Width="1.25" Height="1.25" Fill="#9BB0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="75.51" Canvas.Top="80.14" Width="2.00" Height="2.00" Fill="#EAF0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="106.54" Canvas.Top="61.43" Width="1.12" Height="1.12" Fill="#C3CFFF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="51.19" Canvas.Top="62.62" Width="2.31" Height="2.31" Fill="#C3CFFF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="50.33" Canvas.Top="84.08" Width="1.78" Height="1.78" Fill="#EAF0FF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="99.06" Canvas.Top="49.49" Width="1.41" Height="1.41" Fill="#C3CFFF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="91.08" Canvas.Top="22.06" Width="0.98" Height="0.98" Fill="#9BB0FF" Opacity="0.33"/>
+                                <Ellipse Canvas.Left="25.39" Canvas.Top="54.05" Width="1.24" Height="1.24" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="76.00" Canvas.Top="117.21" Width="1.00" Height="1.00" Fill="#9BB0FF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="81.89" Canvas.Top="30.93" Width="1.53" Height="1.53" Fill="#9BB0FF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="59.53" Canvas.Top="66.44" Width="2.04" Height="2.04" Fill="#9BB0FF" Opacity="0.89"/>
+                                <Ellipse Canvas.Left="77.52" Canvas.Top="90.83" Width="1.25" Height="1.25" Fill="#9BB0FF" Opacity="0.56"/>
+                                <Ellipse Canvas.Left="26.66" Canvas.Top="49.24" Width="1.10" Height="1.10" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="49.54" Canvas.Top="85.90" Width="2.64" Height="2.64" Fill="#8E7CFF" Opacity="0.60"/>
+                                <Ellipse Canvas.Left="56.92" Canvas.Top="22.48" Width="1.33" Height="1.33" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="68.59" Canvas.Top="36.14" Width="1.53" Height="1.53" Fill="#C3CFFF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="75.37" Canvas.Top="46.53" Width="1.82" Height="1.82" Fill="#9BB0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="80.20" Canvas.Top="18.68" Width="1.87" Height="1.87" Fill="#8E7CFF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="53.15" Canvas.Top="65.85" Width="2.53" Height="2.53" Fill="#C3CFFF" Opacity="0.80"/>
+                                <Ellipse Canvas.Left="80.45" Canvas.Top="28.12" Width="1.25" Height="1.25" Fill="#C3CFFF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="52.68" Canvas.Top="43.39" Width="1.46" Height="1.46" Fill="#9BB0FF" Opacity="0.67"/>
+                                <Ellipse Canvas.Left="40.23" Canvas.Top="51.26" Width="1.76" Height="1.76" Fill="#C3CFFF" Opacity="0.57"/>
+                                <Ellipse Canvas.Left="71.18" Canvas.Top="43.97" Width="1.68" Height="1.68" Fill="#9BB0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="59.66" Canvas.Top="69.44" Width="2.51" Height="2.51" Fill="#C3CFFF" Opacity="0.84"/>
+                                <Ellipse Canvas.Left="66.26" Canvas.Top="86.58" Width="1.76" Height="1.76" Fill="#C3CFFF" Opacity="0.60"/>
+                                <Ellipse Canvas.Left="47.04" Canvas.Top="76.46" Width="2.90" Height="2.90" Fill="#8E7CFF" Opacity="0.68"/>
+                                <Ellipse Canvas.Left="29.86" Canvas.Top="46.14" Width="1.14" Height="1.14" Fill="#9BB0FF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="47.06" Canvas.Top="39.84" Width="1.61" Height="1.61" Fill="#EAF0FF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="37.55" Canvas.Top="27.20" Width="1.18" Height="1.18" Fill="#C3CFFF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="100.84" Canvas.Top="33.64" Width="0.79" Height="0.79" Fill="#9BB0FF" Opacity="0.35"/>
+                                <Ellipse Canvas.Left="47.96" Canvas.Top="121.26" Width="0.96" Height="0.96" Fill="#9BB0FF" Opacity="0.20"/>
+                                <Ellipse Canvas.Left="79.06" Canvas.Top="27.84" Width="1.15" Height="1.15" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="79.21" Canvas.Top="28.45" Width="1.50" Height="1.50" Fill="#C3CFFF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="42.25" Canvas.Top="58.53" Width="1.94" Height="1.94" Fill="#EAF0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="55.10" Canvas.Top="69.86" Width="2.43" Height="2.43" Fill="#EAF0FF" Opacity="0.71"/>
+                                <Ellipse Canvas.Left="65.20" Canvas.Top="30.77" Width="1.75" Height="1.75" Fill="#C3CFFF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="49.48" Canvas.Top="36.74" Width="1.29" Height="1.29" Fill="#EAF0FF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="99.75" Canvas.Top="70.46" Width="1.98" Height="1.98" Fill="#8E7CFF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="91.75" Canvas.Top="46.60" Width="1.22" Height="1.22" Fill="#9BB0FF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="71.14" Canvas.Top="82.50" Width="1.62" Height="1.62" Fill="#9BB0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="39.21" Canvas.Top="70.52" Width="1.88" Height="1.88" Fill="#C3CFFF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="41.95" Canvas.Top="67.53" Width="1.62" Height="1.62" Fill="#9BB0FF" Opacity="0.68"/>
+                                <Ellipse Canvas.Left="30.92" Canvas.Top="91.65" Width="1.02" Height="1.02" Fill="#9BB0FF" Opacity="0.41"/>
+                                <Ellipse Canvas.Left="89.81" Canvas.Top="100.13" Width="1.28" Height="1.28" Fill="#C3CFFF" Opacity="0.28"/>
+                                <Ellipse Canvas.Left="31.08" Canvas.Top="48.17" Width="1.17" Height="1.17" Fill="#9BB0FF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="22.24" Canvas.Top="29.92" Width="0.83" Height="0.83" Fill="#9BB0FF" Opacity="0.28"/>
+                                <Ellipse Canvas.Left="85.97" Canvas.Top="107.12" Width="1.22" Height="1.22" Fill="#9BB0FF" Opacity="0.33"/>
+                                <Ellipse Canvas.Left="80.23" Canvas.Top="78.51" Width="1.62" Height="1.62" Fill="#C3CFFF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="73.26" Canvas.Top="118.62" Width="0.92" Height="0.92" Fill="#9BB0FF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="74.69" Canvas.Top="69.21" Width="1.66" Height="1.66" Fill="#9BB0FF" Opacity="0.79"/>
+                                <Ellipse Canvas.Left="39.12" Canvas.Top="81.35" Width="1.59" Height="1.59" Fill="#9BB0FF" Opacity="0.57"/>
+                                <Ellipse Canvas.Left="74.44" Canvas.Top="97.72" Width="1.38" Height="1.38" Fill="#C3CFFF" Opacity="0.42"/>
+                                <Ellipse Canvas.Left="70.55" Canvas.Top="52.44" Width="2.26" Height="2.26" Fill="#EAF0FF" Opacity="0.66"/>
+                                <Ellipse Canvas.Left="77.00" Canvas.Top="19.46" Width="0.99" Height="0.99" Fill="#C3CFFF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="85.07" Canvas.Top="56.36" Width="1.81" Height="1.81" Fill="#9BB0FF" Opacity="0.66"/>
+                                <Ellipse Canvas.Left="83.03" Canvas.Top="111.48" Width="1.75" Height="1.75" Fill="#8E7CFF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="111.57" Canvas.Top="74.57" Width="0.78" Height="0.78" Fill="#C3CFFF" Opacity="0.23"/>
+                                <Ellipse Canvas.Left="54.78" Canvas.Top="22.59" Width="1.19" Height="1.19" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="71.22" Canvas.Top="51.09" Width="1.60" Height="1.60" Fill="#9BB0FF" Opacity="0.77"/>
+                                <Ellipse Canvas.Left="78.80" Canvas.Top="41.14" Width="1.48" Height="1.48" Fill="#EAF0FF" Opacity="0.34"/>
+                                <Ellipse Canvas.Left="93.26" Canvas.Top="69.73" Width="1.23" Height="1.23" Fill="#EAF0FF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="49.83" Canvas.Top="53.74" Width="1.97" Height="1.97" Fill="#9BB0FF" Opacity="0.75"/>
+                                <Ellipse Canvas.Left="57.76" Canvas.Top="69.65" Width="2.87" Height="2.87" Fill="#EAF0FF" Opacity="0.76"/>
+                                <Ellipse Canvas.Left="80.70" Canvas.Top="27.76" Width="1.30" Height="1.30" Fill="#C3CFFF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="82.62" Canvas.Top="72.27" Width="1.72" Height="1.72" Fill="#C3CFFF" Opacity="0.63"/>
+                                <Ellipse Canvas.Left="47.41" Canvas.Top="54.65" Width="1.49" Height="1.49" Fill="#9BB0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="76.46" Canvas.Top="26.23" Width="1.19" Height="1.19" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="54.97" Canvas.Top="83.97" Width="1.44" Height="1.44" Fill="#9BB0FF" Opacity="0.67"/>
+                                <Ellipse Canvas.Left="53.66" Canvas.Top="83.78" Width="1.50" Height="1.50" Fill="#9BB0FF" Opacity="0.67"/>
+                                <Ellipse Canvas.Left="59.37" Canvas.Top="38.53" Width="1.65" Height="1.65" Fill="#EAF0FF" Opacity="0.38"/>
+                                <Ellipse Canvas.Left="69.28" Canvas.Top="8.89" Width="1.37" Height="1.37" Fill="#8E7CFF" Opacity="0.23"/>
+                                <Ellipse Canvas.Left="63.50" Canvas.Top="93.41" Width="1.13" Height="1.13" Fill="#EAF0FF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="28.30" Canvas.Top="35.71" Width="0.91" Height="0.91" Fill="#C3CFFF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="78.60" Canvas.Top="76.34" Width="1.79" Height="1.79" Fill="#C3CFFF" Opacity="0.65"/>
+                                <Ellipse Canvas.Left="46.72" Canvas.Top="61.76" Width="1.81" Height="1.81" Fill="#9BB0FF" Opacity="0.74"/>
+                                <Ellipse Canvas.Left="63.85" Canvas.Top="87.65" Width="1.88" Height="1.88" Fill="#C3CFFF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="99.40" Canvas.Top="38.29" Width="1.26" Height="1.26" Fill="#C3CFFF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="43.06" Canvas.Top="36.92" Width="1.45" Height="1.45" Fill="#C3CFFF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="27.71" Canvas.Top="35.64" Width="0.98" Height="0.98" Fill="#C3CFFF" Opacity="0.28"/>
+                                <Ellipse Canvas.Left="46.75" Canvas.Top="99.23" Width="1.13" Height="1.13" Fill="#C3CFFF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="58.94" Canvas.Top="59.40" Width="2.99" Height="2.99" Fill="#EAF0FF" Opacity="0.84"/>
+                                <Ellipse Canvas.Left="58.29" Canvas.Top="79.50" Width="2.10" Height="2.10" Fill="#C3CFFF" Opacity="0.70"/>
+                                <Ellipse Canvas.Left="54.64" Canvas.Top="108.88" Width="1.93" Height="1.93" Fill="#8E7CFF" Opacity="0.34"/>
+                                <Ellipse Canvas.Left="46.64" Canvas.Top="23.17" Width="0.95" Height="0.95" Fill="#9BB0FF" Opacity="0.40"/>
+                                <Ellipse Canvas.Left="57.47" Canvas.Top="74.36" Width="3.02" Height="3.02" Fill="#8E7CFF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="25.69" Canvas.Top="52.34" Width="1.28" Height="1.28" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="34.43" Canvas.Top="101.36" Width="0.88" Height="0.88" Fill="#C3CFFF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="12.44" Canvas.Top="74.26" Width="1.16" Height="1.16" Fill="#9BB0FF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="36.00" Canvas.Top="63.93" Width="1.28" Height="1.28" Fill="#9BB0FF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="18.01" Canvas.Top="82.77" Width="0.98" Height="0.98" Fill="#9BB0FF" Opacity="0.33"/>
+                                <Ellipse Canvas.Left="105.94" Canvas.Top="78.23" Width="0.84" Height="0.84" Fill="#C3CFFF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="38.03" Canvas.Top="113.58" Width="0.67" Height="0.67" Fill="#9BB0FF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="85.19" Canvas.Top="22.12" Width="1.03" Height="1.03" Fill="#9BB0FF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="57.15" Canvas.Top="61.75" Width="2.97" Height="2.97" Fill="#EAF0FF" Opacity="0.83"/>
+                                <Ellipse Canvas.Left="69.09" Canvas.Top="63.08" Width="2.36" Height="2.36" Fill="#C3CFFF" Opacity="0.86"/>
+                                <Ellipse Canvas.Left="59.28" Canvas.Top="50.30" Width="1.68" Height="1.68" Fill="#9BB0FF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="15.10" Canvas.Top="75.57" Width="1.53" Height="1.53" Fill="#8E7CFF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="45.32" Canvas.Top="68.44" Width="1.84" Height="1.84" Fill="#C3CFFF" Opacity="0.68"/>
+                                <Ellipse Canvas.Left="39.81" Canvas.Top="86.50" Width="1.46" Height="1.46" Fill="#9BB0FF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="61.22" Canvas.Top="30.66" Width="1.29" Height="1.29" Fill="#EAF0FF" Opacity="0.21"/>
+                            </Canvas>
+                            <Canvas x:Name="NebulaLayer2" Width="128" Height="128" Opacity="0.9">
+                                <Ellipse Canvas.Left="84.10" Canvas.Top="62.10" Width="1.76" Height="1.76" Fill="#C3CFFF" Opacity="0.64"/>
+                                <Ellipse Canvas.Left="63.36" Canvas.Top="49.41" Width="2.04" Height="2.04" Fill="#9BB0FF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="53.50" Canvas.Top="59.06" Width="2.58" Height="2.58" Fill="#EAF0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="39.83" Canvas.Top="70.34" Width="1.80" Height="1.80" Fill="#C3CFFF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="99.24" Canvas.Top="103.42" Width="0.76" Height="0.76" Fill="#9BB0FF" Opacity="0.28"/>
+                                <Ellipse Canvas.Left="15.99" Canvas.Top="71.58" Width="0.90" Height="0.90" Fill="#C3CFFF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="112.99" Canvas.Top="40.41" Width="1.00" Height="1.00" Fill="#9BB0FF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="37.99" Canvas.Top="68.07" Width="1.76" Height="1.76" Fill="#C3CFFF" Opacity="0.57"/>
+                                <Ellipse Canvas.Left="77.67" Canvas.Top="74.41" Width="1.82" Height="1.82" Fill="#9BB0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="26.66" Canvas.Top="72.44" Width="1.38" Height="1.38" Fill="#9BB0FF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="32.57" Canvas.Top="82.35" Width="1.27" Height="1.27" Fill="#9BB0FF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="13.40" Canvas.Top="95.65" Width="0.52" Height="0.52" Fill="#9BB0FF" Opacity="0.20"/>
+                                <Ellipse Canvas.Left="83.48" Canvas.Top="61.09" Width="1.66" Height="1.66" Fill="#EAF0FF" Opacity="0.49"/>
+                                <Ellipse Canvas.Left="101.33" Canvas.Top="21.64" Width="0.65" Height="0.65" Fill="#9BB0FF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="60.73" Canvas.Top="89.45" Width="1.46" Height="1.46" Fill="#9BB0FF" Opacity="0.62"/>
+                                <Ellipse Canvas.Left="36.51" Canvas.Top="47.63" Width="1.23" Height="1.23" Fill="#9BB0FF" Opacity="0.56"/>
+                                <Ellipse Canvas.Left="87.12" Canvas.Top="42.84" Width="1.16" Height="1.16" Fill="#EAF0FF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="69.93" Canvas.Top="97.92" Width="1.33" Height="1.33" Fill="#C3CFFF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="48.38" Canvas.Top="42.35" Width="1.69" Height="1.69" Fill="#9BB0FF" Opacity="0.63"/>
+                                <Ellipse Canvas.Left="64.12" Canvas.Top="31.05" Width="1.21" Height="1.21" Fill="#9BB0FF" Opacity="0.55"/>
+                                <Ellipse Canvas.Left="83.54" Canvas.Top="40.81" Width="1.61" Height="1.61" Fill="#9BB0FF" Opacity="0.57"/>
+                                <Ellipse Canvas.Left="117.38" Canvas.Top="49.53" Width="0.61" Height="0.61" Fill="#9BB0FF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="101.55" Canvas.Top="42.98" Width="0.99" Height="0.99" Fill="#C3CFFF" Opacity="0.31"/>
+                                <Ellipse Canvas.Left="96.43" Canvas.Top="39.61" Width="1.32" Height="1.32" Fill="#9BB0FF" Opacity="0.44"/>
+                                <Ellipse Canvas.Left="24.36" Canvas.Top="70.97" Width="1.15" Height="1.15" Fill="#9BB0FF" Opacity="0.45"/>
+                                <Ellipse Canvas.Left="91.17" Canvas.Top="114.06" Width="0.63" Height="0.63" Fill="#9BB0FF" Opacity="0.23"/>
+                                <Ellipse Canvas.Left="67.41" Canvas.Top="67.53" Width="2.91" Height="2.91" Fill="#EAF0FF" Opacity="0.79"/>
+                                <Ellipse Canvas.Left="86.87" Canvas.Top="91.07" Width="1.24" Height="1.24" Fill="#C3CFFF" Opacity="0.42"/>
+                                <Ellipse Canvas.Left="10.85" Canvas.Top="38.54" Width="0.55" Height="0.55" Fill="#9BB0FF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="57.34" Canvas.Top="117.53" Width="0.99" Height="0.99" Fill="#9BB0FF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="46.10" Canvas.Top="8.25" Width="0.69" Height="0.69" Fill="#9BB0FF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="63.81" Canvas.Top="74.68" Width="2.46" Height="2.46" Fill="#C3CFFF" Opacity="0.77"/>
+                                <Ellipse Canvas.Left="84.47" Canvas.Top="49.56" Width="1.72" Height="1.72" Fill="#9BB0FF" Opacity="0.63"/>
+                                <Ellipse Canvas.Left="34.56" Canvas.Top="48.09" Width="0.98" Height="0.98" Fill="#EAF0FF" Opacity="0.20"/>
+                                <Ellipse Canvas.Left="75.62" Canvas.Top="113.09" Width="1.46" Height="1.46" Fill="#8E7CFF" Opacity="0.27"/>
+                                <Ellipse Canvas.Left="65.15" Canvas.Top="61.78" Width="3.01" Height="3.01" Fill="#EAF0FF" Opacity="0.89"/>
+                                <Ellipse Canvas.Left="56.30" Canvas.Top="53.57" Width="2.27" Height="2.27" Fill="#EAF0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="67.61" Canvas.Top="77.09" Width="1.74" Height="1.74" Fill="#9BB0FF" Opacity="0.77"/>
+                                <Ellipse Canvas.Left="64.46" Canvas.Top="73.62" Width="1.70" Height="1.70" Fill="#9BB0FF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="74.74" Canvas.Top="98.50" Width="1.24" Height="1.24" Fill="#9BB0FF" Opacity="0.49"/>
+                                <Ellipse Canvas.Left="83.94" Canvas.Top="43.37" Width="1.71" Height="1.71" Fill="#9BB0FF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="86.92" Canvas.Top="48.03" Width="1.88" Height="1.88" Fill="#C3CFFF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="40.68" Canvas.Top="28.80" Width="0.95" Height="0.95" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="70.97" Canvas.Top="30.02" Width="2.12" Height="2.12" Fill="#8E7CFF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="97.77" Canvas.Top="88.84" Width="1.22" Height="1.22" Fill="#C3CFFF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="104.49" Canvas.Top="67.23" Width="1.40" Height="1.40" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="95.35" Canvas.Top="29.48" Width="1.15" Height="1.15" Fill="#9BB0FF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="49.89" Canvas.Top="12.35" Width="1.13" Height="1.13" Fill="#9BB0FF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="102.67" Canvas.Top="55.41" Width="1.41" Height="1.41" Fill="#9BB0FF" Opacity="0.45"/>
+                                <Ellipse Canvas.Left="67.16" Canvas.Top="25.66" Width="1.23" Height="1.23" Fill="#C3CFFF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="69.02" Canvas.Top="115.64" Width="0.79" Height="0.79" Fill="#9BB0FF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="64.50" Canvas.Top="71.97" Width="1.76" Height="1.76" Fill="#9BB0FF" Opacity="0.84"/>
+                                <Ellipse Canvas.Left="80.41" Canvas.Top="46.69" Width="1.86" Height="1.86" Fill="#C3CFFF" Opacity="0.60"/>
+                                <Ellipse Canvas.Left="56.79" Canvas.Top="70.59" Width="2.65" Height="2.65" Fill="#EAF0FF" Opacity="0.73"/>
+                                <Ellipse Canvas.Left="67.61" Canvas.Top="32.56" Width="1.19" Height="1.19" Fill="#9BB0FF" Opacity="0.56"/>
+                                <Ellipse Canvas.Left="56.48" Canvas.Top="81.97" Width="1.89" Height="1.89" Fill="#EAF0FF" Opacity="0.49"/>
+                                <Ellipse Canvas.Left="50.28" Canvas.Top="92.74" Width="1.28" Height="1.28" Fill="#C3CFFF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="66.96" Canvas.Top="98.37" Width="1.21" Height="1.21" Fill="#9BB0FF" Opacity="0.51"/>
+                                <Ellipse Canvas.Left="82.14" Canvas.Top="8.47" Width="0.62" Height="0.62" Fill="#9BB0FF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="65.62" Canvas.Top="86.99" Width="1.88" Height="1.88" Fill="#C3CFFF" Opacity="0.60"/>
+                                <Ellipse Canvas.Left="82.36" Canvas.Top="82.44" Width="1.61" Height="1.61" Fill="#9BB0FF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="80.87" Canvas.Top="99.47" Width="1.37" Height="1.37" Fill="#9BB0FF" Opacity="0.45"/>
+                                <Ellipse Canvas.Left="45.32" Canvas.Top="102.43" Width="1.17" Height="1.17" Fill="#C3CFFF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="35.49" Canvas.Top="71.79" Width="1.63" Height="1.63" Fill="#9BB0FF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="58.63" Canvas.Top="45.71" Width="1.98" Height="1.98" Fill="#EAF0FF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="75.91" Canvas.Top="42.52" Width="1.75" Height="1.75" Fill="#9BB0FF" Opacity="0.65"/>
+                                <Ellipse Canvas.Left="117.27" Canvas.Top="86.07" Width="0.81" Height="0.81" Fill="#9BB0FF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="25.57" Canvas.Top="39.52" Width="0.98" Height="0.98" Fill="#9BB0FF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="81.81" Canvas.Top="64.01" Width="1.54" Height="1.54" Fill="#9BB0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="47.37" Canvas.Top="60.19" Width="2.07" Height="2.07" Fill="#EAF0FF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="80.64" Canvas.Top="65.67" Width="2.21" Height="2.21" Fill="#C3CFFF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="76.36" Canvas.Top="50.84" Width="1.61" Height="1.61" Fill="#9BB0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="105.91" Canvas.Top="42.60" Width="0.78" Height="0.78" Fill="#C3CFFF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="103.73" Canvas.Top="43.11" Width="0.83" Height="0.83" Fill="#C3CFFF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="26.96" Canvas.Top="98.31" Width="1.21" Height="1.21" Fill="#9BB0FF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="76.56" Canvas.Top="86.93" Width="1.64" Height="1.64" Fill="#C3CFFF" Opacity="0.55"/>
+                                <Ellipse Canvas.Left="109.69" Canvas.Top="71.03" Width="0.96" Height="0.96" Fill="#C3CFFF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="63.14" Canvas.Top="44.56" Width="2.09" Height="2.09" Fill="#EAF0FF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="15.98" Canvas.Top="80.83" Width="1.13" Height="1.13" Fill="#9BB0FF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="88.23" Canvas.Top="93.21" Width="1.41" Height="1.41" Fill="#C3CFFF" Opacity="0.38"/>
+                                <Ellipse Canvas.Left="65.78" Canvas.Top="33.99" Width="1.37" Height="1.37" Fill="#C3CFFF" Opacity="0.52"/>
+                                <Ellipse Canvas.Left="78.76" Canvas.Top="93.08" Width="1.34" Height="1.34" Fill="#9BB0FF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="75.73" Canvas.Top="66.34" Width="1.78" Height="1.78" Fill="#9BB0FF" Opacity="0.79"/>
+                                <Ellipse Canvas.Left="62.30" Canvas.Top="41.61" Width="2.05" Height="2.05" Fill="#C3CFFF" Opacity="0.64"/>
+                                <Ellipse Canvas.Left="116.54" Canvas.Top="58.77" Width="0.69" Height="0.69" Fill="#9BB0FF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="37.36" Canvas.Top="52.18" Width="1.13" Height="1.13" Fill="#EAF0FF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="53.56" Canvas.Top="46.09" Width="1.74" Height="1.74" Fill="#C3CFFF" Opacity="0.66"/>
+                                <Ellipse Canvas.Left="104.53" Canvas.Top="23.04" Width="0.74" Height="0.74" Fill="#9BB0FF" Opacity="0.23"/>
+                                <Ellipse Canvas.Left="63.51" Canvas.Top="75.31" Width="1.94" Height="1.94" Fill="#9BB0FF" Opacity="0.80"/>
+                                <Ellipse Canvas.Left="75.87" Canvas.Top="90.47" Width="1.23" Height="1.23" Fill="#9BB0FF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="104.88" Canvas.Top="36.30" Width="1.01" Height="1.01" Fill="#C3CFFF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="59.38" Canvas.Top="23.47" Width="2.33" Height="2.33" Fill="#8E7CFF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="66.50" Canvas.Top="78.42" Width="2.00" Height="2.00" Fill="#C3CFFF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="47.75" Canvas.Top="54.46" Width="1.55" Height="1.55" Fill="#9BB0FF" Opacity="0.73"/>
+                                <Ellipse Canvas.Left="79.50" Canvas.Top="48.81" Width="1.62" Height="1.62" Fill="#EAF0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="58.30" Canvas.Top="100.08" Width="1.59" Height="1.59" Fill="#C3CFFF" Opacity="0.40"/>
+                                <Ellipse Canvas.Left="120.03" Canvas.Top="67.70" Width="0.82" Height="0.82" Fill="#9BB0FF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="28.79" Canvas.Top="82.31" Width="1.09" Height="1.09" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="40.72" Canvas.Top="69.38" Width="1.61" Height="1.61" Fill="#9BB0FF" Opacity="0.66"/>
+                                <Ellipse Canvas.Left="59.51" Canvas.Top="35.75" Width="1.64" Height="1.64" Fill="#C3CFFF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="85.62" Canvas.Top="42.45" Width="1.47" Height="1.47" Fill="#C3CFFF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="37.53" Canvas.Top="17.02" Width="1.36" Height="1.36" Fill="#8E7CFF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="87.04" Canvas.Top="48.21" Width="1.70" Height="1.70" Fill="#9BB0FF" Opacity="0.60"/>
+                            </Canvas>
+                            <Canvas x:Name="NebulaLayer3" Width="128" Height="128" Opacity="0.8">
+                                <Ellipse Canvas.Left="85.59" Canvas.Top="25.15" Width="1.04" Height="1.04" Fill="#C3CFFF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="73.51" Canvas.Top="40.45" Width="1.99" Height="1.99" Fill="#C3CFFF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="89.34" Canvas.Top="91.94" Width="1.45" Height="1.45" Fill="#9BB0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="13.12" Canvas.Top="37.95" Width="1.72" Height="1.72" Fill="#8E7CFF" Opacity="0.21"/>
+                                <Ellipse Canvas.Left="69.16" Canvas.Top="14.25" Width="1.11" Height="1.11" Fill="#C3CFFF" Opacity="0.22"/>
+                                <Ellipse Canvas.Left="33.03" Canvas.Top="18.17" Width="1.44" Height="1.44" Fill="#8E7CFF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="61.02" Canvas.Top="73.11" Width="2.51" Height="2.51" Fill="#C3CFFF" Opacity="0.80"/>
+                                <Ellipse Canvas.Left="84.79" Canvas.Top="56.53" Width="2.96" Height="2.96" Fill="#8E7CFF" Opacity="0.65"/>
+                                <Ellipse Canvas.Left="61.96" Canvas.Top="96.69" Width="1.32" Height="1.32" Fill="#C3CFFF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="59.26" Canvas.Top="48.29" Width="2.33" Height="2.33" Fill="#C3CFFF" Opacity="0.73"/>
+                                <Ellipse Canvas.Left="36.72" Canvas.Top="75.62" Width="1.48" Height="1.48" Fill="#EAF0FF" Opacity="0.28"/>
+                                <Ellipse Canvas.Left="54.37" Canvas.Top="63.17" Width="2.01" Height="2.01" Fill="#9BB0FF" Opacity="0.84"/>
+                                <Ellipse Canvas.Left="26.62" Canvas.Top="67.10" Width="1.29" Height="1.29" Fill="#9BB0FF" Opacity="0.49"/>
+                                <Ellipse Canvas.Left="72.76" Canvas.Top="42.81" Width="2.00" Height="2.00" Fill="#C3CFFF" Opacity="0.62"/>
+                                <Ellipse Canvas.Left="52.05" Canvas.Top="48.24" Width="1.99" Height="1.99" Fill="#EAF0FF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="87.05" Canvas.Top="63.50" Width="1.57" Height="1.57" Fill="#EAF0FF" Opacity="0.41"/>
+                                <Ellipse Canvas.Left="102.01" Canvas.Top="22.81" Width="0.91" Height="0.91" Fill="#9BB0FF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="80.49" Canvas.Top="45.17" Width="2.85" Height="2.85" Fill="#8E7CFF" Opacity="0.62"/>
+                                <Ellipse Canvas.Left="71.83" Canvas.Top="41.65" Width="2.03" Height="2.03" Fill="#C3CFFF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="82.14" Canvas.Top="54.82" Width="1.57" Height="1.57" Fill="#9BB0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="90.58" Canvas.Top="96.24" Width="1.94" Height="1.94" Fill="#8E7CFF" Opacity="0.38"/>
+                                <Ellipse Canvas.Left="84.03" Canvas.Top="41.69" Width="1.27" Height="1.27" Fill="#9BB0FF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="83.71" Canvas.Top="50.64" Width="1.48" Height="1.48" Fill="#9BB0FF" Opacity="0.65"/>
+                                <Ellipse Canvas.Left="73.58" Canvas.Top="62.05" Width="2.14" Height="2.14" Fill="#9BB0FF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="89.47" Canvas.Top="13.24" Width="0.91" Height="0.91" Fill="#9BB0FF" Opacity="0.24"/>
+                                <Ellipse Canvas.Left="49.21" Canvas.Top="109.53" Width="2.01" Height="2.01" Fill="#8E7CFF" Opacity="0.31"/>
+                                <Ellipse Canvas.Left="100.42" Canvas.Top="40.02" Width="1.76" Height="1.76" Fill="#8E7CFF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="77.51" Canvas.Top="28.45" Width="2.26" Height="2.26" Fill="#8E7CFF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="29.55" Canvas.Top="43.53" Width="1.12" Height="1.12" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="55.73" Canvas.Top="85.50" Width="1.52" Height="1.52" Fill="#9BB0FF" Opacity="0.66"/>
+                                <Ellipse Canvas.Left="71.03" Canvas.Top="82.91" Width="1.69" Height="1.69" Fill="#C3CFFF" Opacity="0.64"/>
+                                <Ellipse Canvas.Left="71.15" Canvas.Top="99.93" Width="1.53" Height="1.53" Fill="#C3CFFF" Opacity="0.40"/>
+                                <Ellipse Canvas.Left="60.23" Canvas.Top="76.56" Width="2.29" Height="2.29" Fill="#C3CFFF" Opacity="0.74"/>
+                                <Ellipse Canvas.Left="79.46" Canvas.Top="102.40" Width="1.76" Height="1.76" Fill="#8E7CFF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="60.29" Canvas.Top="60.15" Width="3.02" Height="3.02" Fill="#EAF0FF" Opacity="0.88"/>
+                                <Ellipse Canvas.Left="22.35" Canvas.Top="57.40" Width="1.37" Height="1.37" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="111.53" Canvas.Top="41.14" Width="1.57" Height="1.57" Fill="#8E7CFF" Opacity="0.25"/>
+                                <Ellipse Canvas.Left="47.32" Canvas.Top="48.63" Width="1.65" Height="1.65" Fill="#9BB0FF" Opacity="0.68"/>
+                                <Ellipse Canvas.Left="57.35" Canvas.Top="81.04" Width="1.82" Height="1.82" Fill="#EAF0FF" Opacity="0.52"/>
+                                <Ellipse Canvas.Left="87.62" Canvas.Top="79.10" Width="1.65" Height="1.65" Fill="#C3CFFF" Opacity="0.52"/>
+                                <Ellipse Canvas.Left="69.05" Canvas.Top="54.16" Width="2.34" Height="2.34" Fill="#EAF0FF" Opacity="0.71"/>
+                                <Ellipse Canvas.Left="42.02" Canvas.Top="93.59" Width="1.13" Height="1.13" Fill="#C3CFFF" Opacity="0.41"/>
+                                <Ellipse Canvas.Left="112.92" Canvas.Top="93.93" Width="0.61" Height="0.61" Fill="#9BB0FF" Opacity="0.23"/>
+                                <Ellipse Canvas.Left="36.78" Canvas.Top="74.16" Width="1.43" Height="1.43" Fill="#C3CFFF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="92.04" Canvas.Top="95.53" Width="1.19" Height="1.19" Fill="#C3CFFF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="66.06" Canvas.Top="71.31" Width="2.45" Height="2.45" Fill="#C3CFFF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="26.08" Canvas.Top="35.48" Width="1.14" Height="1.14" Fill="#C3CFFF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="37.47" Canvas.Top="54.65" Width="1.54" Height="1.54" Fill="#C3CFFF" Opacity="0.55"/>
+                                <Ellipse Canvas.Left="48.19" Canvas.Top="69.26" Width="2.14" Height="2.14" Fill="#EAF0FF" Opacity="0.59"/>
+                                <Ellipse Canvas.Left="73.79" Canvas.Top="59.73" Width="2.70" Height="2.70" Fill="#EAF0FF" Opacity="0.69"/>
+                                <Ellipse Canvas.Left="73.59" Canvas.Top="35.90" Width="1.47" Height="1.47" Fill="#9BB0FF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="73.72" Canvas.Top="73.30" Width="2.09" Height="2.09" Fill="#EAF0FF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="37.83" Canvas.Top="38.22" Width="1.51" Height="1.51" Fill="#9BB0FF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="15.70" Canvas.Top="29.08" Width="1.02" Height="1.02" Fill="#9BB0FF" Opacity="0.21"/>
+                                <Ellipse Canvas.Left="66.36" Canvas.Top="48.61" Width="1.87" Height="1.87" Fill="#9BB0FF" Opacity="0.76"/>
+                                <Ellipse Canvas.Left="59.51" Canvas.Top="65.54" Width="3.03" Height="3.03" Fill="#EAF0FF" Opacity="0.85"/>
+                                <Ellipse Canvas.Left="61.05" Canvas.Top="54.02" Width="2.44" Height="2.44" Fill="#C3CFFF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="57.58" Canvas.Top="79.59" Width="2.06" Height="2.06" Fill="#EAF0FF" Opacity="0.55"/>
+                                <Ellipse Canvas.Left="65.16" Canvas.Top="67.65" Width="1.88" Height="1.88" Fill="#9BB0FF" Opacity="0.89"/>
+                                <Ellipse Canvas.Left="92.71" Canvas.Top="78.71" Width="1.27" Height="1.27" Fill="#C3CFFF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="65.81" Canvas.Top="97.20" Width="1.31" Height="1.31" Fill="#9BB0FF" Opacity="0.53"/>
+                                <Ellipse Canvas.Left="55.18" Canvas.Top="69.80" Width="1.78" Height="1.78" Fill="#9BB0FF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="58.35" Canvas.Top="84.17" Width="1.45" Height="1.45" Fill="#9BB0FF" Opacity="0.68"/>
+                                <Ellipse Canvas.Left="50.06" Canvas.Top="32.53" Width="2.23" Height="2.23" Fill="#8E7CFF" Opacity="0.52"/>
+                                <Ellipse Canvas.Left="53.07" Canvas.Top="78.63" Width="1.83" Height="1.83" Fill="#9BB0FF" Opacity="0.72"/>
+                                <Ellipse Canvas.Left="90.52" Canvas.Top="67.29" Width="1.43" Height="1.43" Fill="#9BB0FF" Opacity="0.61"/>
+                                <Ellipse Canvas.Left="33.02" Canvas.Top="56.62" Width="1.66" Height="1.66" Fill="#9BB0FF" Opacity="0.56"/>
+                                <Ellipse Canvas.Left="114.22" Canvas.Top="94.67" Width="0.60" Height="0.60" Fill="#9BB0FF" Opacity="0.21"/>
+                                <Ellipse Canvas.Left="34.02" Canvas.Top="39.19" Width="1.04" Height="1.04" Fill="#9BB0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="20.00" Canvas.Top="38.64" Width="0.99" Height="0.99" Fill="#C3CFFF" Opacity="0.21"/>
+                                <Ellipse Canvas.Left="68.75" Canvas.Top="38.29" Width="1.41" Height="1.41" Fill="#9BB0FF" Opacity="0.63"/>
+                                <Ellipse Canvas.Left="22.84" Canvas.Top="85.23" Width="1.16" Height="1.16" Fill="#9BB0FF" Opacity="0.37"/>
+                                <Ellipse Canvas.Left="22.04" Canvas.Top="105.39" Width="0.90" Height="0.90" Fill="#9BB0FF" Opacity="0.21"/>
+                                <Ellipse Canvas.Left="97.15" Canvas.Top="76.03" Width="2.00" Height="2.00" Fill="#8E7CFF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="70.10" Canvas.Top="73.00" Width="2.05" Height="2.05" Fill="#9BB0FF" Opacity="0.80"/>
+                                <Ellipse Canvas.Left="89.58" Canvas.Top="96.17" Width="1.23" Height="1.23" Fill="#9BB0FF" Opacity="0.43"/>
+                                <Ellipse Canvas.Left="88.72" Canvas.Top="89.00" Width="1.32" Height="1.32" Fill="#9BB0FF" Opacity="0.50"/>
+                                <Ellipse Canvas.Left="26.07" Canvas.Top="54.26" Width="1.16" Height="1.16" Fill="#9BB0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="38.75" Canvas.Top="50.33" Width="1.48" Height="1.48" Fill="#C3CFFF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="21.57" Canvas.Top="79.32" Width="0.88" Height="0.88" Fill="#9BB0FF" Opacity="0.39"/>
+                                <Ellipse Canvas.Left="70.63" Canvas.Top="63.82" Width="2.43" Height="2.43" Fill="#C3CFFF" Opacity="0.83"/>
+                                <Ellipse Canvas.Left="46.70" Canvas.Top="10.74" Width="0.97" Height="0.97" Fill="#9BB0FF" Opacity="0.26"/>
+                                <Ellipse Canvas.Left="98.21" Canvas.Top="43.90" Width="1.38" Height="1.38" Fill="#C3CFFF" Opacity="0.36"/>
+                                <Ellipse Canvas.Left="71.86" Canvas.Top="25.55" Width="1.14" Height="1.14" Fill="#9BB0FF" Opacity="0.46"/>
+                                <Ellipse Canvas.Left="84.37" Canvas.Top="50.30" Width="1.73" Height="1.73" Fill="#9BB0FF" Opacity="0.64"/>
+                                <Ellipse Canvas.Left="90.36" Canvas.Top="62.98" Width="1.68" Height="1.68" Fill="#EAF0FF" Opacity="0.33"/>
+                                <Ellipse Canvas.Left="58.51" Canvas.Top="68.88" Width="2.64" Height="2.64" Fill="#EAF0FF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="91.86" Canvas.Top="65.39" Width="1.41" Height="1.41" Fill="#EAF0FF" Opacity="0.30"/>
+                                <Ellipse Canvas.Left="70.21" Canvas.Top="48.19" Width="2.31" Height="2.31" Fill="#EAF0FF" Opacity="0.58"/>
+                                <Ellipse Canvas.Left="62.94" Canvas.Top="54.27" Width="2.29" Height="2.29" Fill="#C3CFFF" Opacity="0.82"/>
+                                <Ellipse Canvas.Left="16.27" Canvas.Top="78.42" Width="1.01" Height="1.01" Fill="#9BB0FF" Opacity="0.33"/>
+                                <Ellipse Canvas.Left="84.17" Canvas.Top="44.88" Width="1.67" Height="1.67" Fill="#C3CFFF" Opacity="0.54"/>
+                                <Ellipse Canvas.Left="67.21" Canvas.Top="31.68" Width="1.47" Height="1.47" Fill="#C3CFFF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="28.58" Canvas.Top="29.94" Width="0.90" Height="0.90" Fill="#9BB0FF" Opacity="0.34"/>
+                                <Ellipse Canvas.Left="23.39" Canvas.Top="84.32" Width="1.07" Height="1.07" Fill="#C3CFFF" Opacity="0.29"/>
+                                <Ellipse Canvas.Left="71.72" Canvas.Top="79.98" Width="1.64" Height="1.64" Fill="#9BB0FF" Opacity="0.71"/>
+                                <Ellipse Canvas.Left="81.74" Canvas.Top="96.28" Width="1.43" Height="1.43" Fill="#9BB0FF" Opacity="0.48"/>
+                                <Ellipse Canvas.Left="70.58" Canvas.Top="25.27" Width="1.32" Height="1.32" Fill="#9BB0FF" Opacity="0.47"/>
+                                <Ellipse Canvas.Left="39.06" Canvas.Top="76.76" Width="1.58" Height="1.58" Fill="#9BB0FF" Opacity="0.60"/>
+                                <Ellipse Canvas.Left="62.66" Canvas.Top="76.75" Width="1.86" Height="1.86" Fill="#9BB0FF" Opacity="0.78"/>
+                                <Ellipse Canvas.Left="66.00" Canvas.Top="47.41" Width="1.87" Height="1.87" Fill="#9BB0FF" Opacity="0.75"/>
+                                <Ellipse Canvas.Left="36.09" Canvas.Top="68.73" Width="1.31" Height="1.31" Fill="#EAF0FF" Opacity="0.32"/>
+                                <Ellipse Canvas.Left="68.55" Canvas.Top="59.84" Width="2.07" Height="2.07" Fill="#9BB0FF" Opacity="0.87"/>
+                                <Ellipse Canvas.Left="48.60" Canvas.Top="48.03" Width="1.54" Height="1.54" Fill="#9BB0FF" Opacity="0.69"/>
+                            </Canvas>
+                        </Canvas>
+
+                        <!-- ядро -->
+                        <Ellipse x:Name="NebulaCore" Canvas.Left="55" Canvas.Top="55" Width="18" Height="18" Fill="#9BB0FF">
+                            <Ellipse.Effect>
+                                <DropShadowEffect Color="#9BB0FF" BlurRadius="26" ShadowDepth="0" Opacity="0.95"/>
+                            </Ellipse.Effect>
+                        </Ellipse>
+                        <Ellipse Canvas.Left="60" Canvas.Top="60" Width="8" Height="8" Fill="#F4F7FF" Opacity="0.95"/>
+                    </Canvas>
+                </Viewbox>
                 </Button>
             </Grid>
 
             <TextBlock x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="22" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
 
-            <TextBlock x:Name="StatusHint" Text="Нажмите, чтобы включить обход DPI" Foreground="{StaticResource TextSecondaryBrush}"
+            <TextBlock x:Name="StatusHint" Text="Нажмите, чтобы зажечь туманность" Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0"/>
 
             <Border Style="{StaticResource Card}" Margin="0,26,0,0" Width="430">
@@ -78,8 +424,57 @@
                     <TextBlock Text="{Binding AutoSelectStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
                                TextWrapping="Wrap" Margin="0,12,0,0"/>
                     <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding AutoSelectProgress, Mode=OneWay}"
-                                 Background="#1C1E22" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,8,0,0"
+                                 Background="#0D0F17" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,8,0,0"
                                  Visibility="{Binding IsAutoSelecting, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Живой статус и трафик -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Width="430" Padding="14">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Движок" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10"/>
+                            <TextBlock Text="{Binding StatusEngine}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="Профиль" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" Margin="0,6,0,0"/>
+                            <TextBlock Text="{Binding StatusProfile}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                            <TextBlock Text="В работе" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding StatusUptime}" FontSize="12" HorizontalAlignment="Right"/>
+                            <TextBlock Text="Процессов winws" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" Margin="0,6,0,0" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding StatusWinws}" FontSize="12" HorizontalAlignment="Right"/>
+                            <TextBlock Text="Задержка" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" Margin="0,6,0,0" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding StatusLatency}" FontSize="11" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10,0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock FontSize="11" Foreground="{StaticResource AccentSoftBrush}">
+                                <Run Text="↓ "/><Run Text="{Binding TrafficDown, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0">
+                                <Run Text="↑ "/><Run Text="{Binding TrafficUp, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Text="{Binding TrafficTotal}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Border Grid.Column="1" Height="40" Margin="12,0,0,0" Background="#1E1813" CornerRadius="6"
+                                ClipToBounds="True" Padding="4">
+                            <Polyline Points="{Binding SparkPoints}" Stroke="{StaticResource AccentBrush}"
+                                      StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>

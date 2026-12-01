@@ -6,7 +6,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ZapretGUI.Services;
+namespace Nokron.Services;
 
 public class StrategyTestResult
 {
@@ -42,7 +42,7 @@ public class StrategyTester
     public Action<string> Log { get; set; } = _ => { };
     public Action<int, int, string>? Progress { get; set; }
 
-    private readonly ZapretService _svc;
+    private readonly DpiService _svc;
 
     // Проверочные адреса: контрольный (интернет вообще есть) + ресурсы, которые обычно режет DPI.
     private static readonly (string Url, string Name)[] Targets =
@@ -54,7 +54,7 @@ public class StrategyTester
         ("https://cdn.discordapp.com/embed/avatars/0.png", "discord-cdn"),
     };
 
-    public StrategyTester(ZapretService svc) { _svc = svc; }
+    public StrategyTester(DpiService svc) { _svc = svc; }
 
     public async Task<List<StrategyTestResult>> RunAllAsync(IReadOnlyList<string> strategies, CancellationToken ct)
     {
