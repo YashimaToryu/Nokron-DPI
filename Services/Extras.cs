@@ -204,6 +204,8 @@ public class DnsCheck
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Nokron.Services.Enc.Oem,
+                StandardErrorEncoding = Nokron.Services.Enc.Oem,
             };
             using var p = Process.Start(psi)!;
             var text = p.StandardOutput.ReadToEnd();
@@ -248,6 +250,8 @@ public static class ScriptHooks
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Nokron.Services.Enc.Oem,
+                StandardErrorEncoding = Nokron.Services.Enc.Oem,
             };
             using var p = Process.Start(psi)!;
             var output = await p.StandardOutput.ReadToEndAsync();

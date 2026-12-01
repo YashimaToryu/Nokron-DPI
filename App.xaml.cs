@@ -192,7 +192,25 @@ public partial class App : System.Windows.Application
             using (var fs = File.Create(path)) enc.Save(fs);
             W("png=" + path + " bytes=" + new FileInfo(path).Length);
 
-            foreach (var name in new[] { "NebulaCore", "NebulaDots" })
+            var label = view.GetType().GetField("PowerLabel",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+                ?.GetValue(view) as System.Windows.Controls.TextBlock;
+            var sub = view.GetType().GetField("PowerSub",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+                ?.GetValue(view) as System.Windows.Controls.TextBlock;
+            if (label != null && ViewModel != null)
+            {
+                foreach (var st in new[] { Nokron.Services.DpiState.Stopped, Nokron.Services.DpiState.Starting,
+                                           Nokron.Services.DpiState.Running, Nokron.Services.DpiState.Error })
+                {
+                    ViewModel.State = st;
+                    view.UpdateLayout();
+                    W($"state={st}: label='{label.Text}' subOpacity={(sub?.Opacity ?? -1):0.0#}");
+                }
+                ViewModel.State = Nokron.Services.DpiState.Stopped;
+            }
+
+            foreach (var name in new[] { "PowerBtn", "PowerLabel" })
             {
                 var field = view.GetType().GetField(name,
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
@@ -330,6 +348,26 @@ public partial class App : System.Windows.Application
             W("ScoreSample=" + sc.Line);
             vm.RefreshGoldenText();
             W("Golden=" + vm.GoldenText);
+
+            var ech = new DohService { Log = s => W("ECHLOG " + s) };
+            W("DNS=" + ech.CurrentDns());
+
+
+
+            Dpi!.FakeSniDonor = "ya.ru";
+            W("SNI args: " + Dpi!.BuildSniStrategyArgs().Substring(0, Math.Min(300, Dpi!.BuildSniStrategyArgs().Length)));
+            var sniStarted = await Dpi!.StartAsync(Nokron.Services.DpiService.BuiltinSniStrategyName);
+            W("SNI strategy started=" + sniStarted + " state=" + Dpi!.State);
+            if (sniStarted)
+            {
+                await Task.Delay(1500);
+                var tls = await Nokron.Services.TlsProbe.HandshakeAsync("discord.com", 443, 6000);
+                W($"SNI+tls discord.com ok={tls.Ok} {tls.Ms}ms");
+            }
+            await Dpi!.StopAsync();
+            W("DoH=" + ech.DohState());
+            var chk = await ech.CheckEchAsync();
+            W("ECH ok=" + chk.Ok + " :: " + chk.Message);
 
             var qos = new QosService { Log = s => W("QOSLOG " + s) };
             var prio = await qos.ApplyPriorityAsync();
@@ -649,7 +687,7 @@ public partial class App : System.Windows.Application
                 W("WindowTitle=" + wnd.Title);
                 W("IsAdmin=" + ViewModel!.IsAdmin);
                 W("AdminBanner=" + wnd.AdminBanner.Visibility);
-                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) + " games=" + (wnd.ViewGames != null) + " qos=" + (wnd.ViewQos != null) + " tools=" + (wnd.ViewTools != null) + " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
+                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) + " games=" + (wnd.ViewGames != null) + " stealth=" + (wnd.ViewStealth != null) + " qos=" + (wnd.ViewQos != null) + " tools=" + (wnd.ViewTools != null) + " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
                 W("Connect visible=" + wnd.ViewConnect.Visibility);
                 W("Strategies count in VM=" + ViewModel!.Strategies.Count);
                 W("SelectedStrategy=" + ViewModel!.SelectedStrategy);

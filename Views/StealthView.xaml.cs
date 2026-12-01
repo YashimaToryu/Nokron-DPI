@@ -1,0 +1,31 @@
+using System.Windows;
+using Nokron.ViewModels;
+
+namespace Nokron.Views;
+
+public partial class StealthView : System.Windows.Controls.UserControl
+{
+    public StealthView()
+    {
+        InitializeComponent();
+        DataContext = App.ViewModel;
+        Loaded += async (_, _) =>
+        {
+            if (App.ViewModel == null) return;
+            await App.ViewModel.RefreshEchInfoAsync();
+            await App.ViewModel.RefreshQuicAsync();
+        };
+    }
+
+    private MainViewModel? VM => App.ViewModel;
+
+    private async void AutoSni_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.AutoPickSniAsync(); }
+    private async void VerifySni_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.VerifySniAsync(); }
+    private void ApplySni_Click(object sender, RoutedEventArgs e) { VM?.ApplySni(); }
+
+    private async void QuicOn_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.EnableQuicTcpAsync(); }
+    private async void QuicOff_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.DisableQuicTcpAsync(); }
+
+    private async void EnableDoh_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.EnableDohAsync(); }
+    private async void RestoreDns_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RestoreDnsAsync(); }
+}

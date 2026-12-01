@@ -182,6 +182,22 @@
                 </StackPanel>
             </Border>
 
+            <!-- Сброс сети -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Сброс сети (первая помощь)" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Когда «интернет вроде есть, но ничего не грузится» — чаще всего виноват замусоренный сетевой стек Windows, а не Nokron. Кнопка выполняет: очистку DNS-кэша, сброс сокетов (winsock), сброс стека TCP/IP и IPv6, снятие правил Nokron из брандмауэра и перезапуск сетевого адаптера. После сброса стека Windows часто требуется перезагрузка — это нормально. VPN и DNS вернутся к настройкам провайдера."/>
+                    </StackPanel>
+                    <TextBlock Text="Снимает хвосты правил Nokron и возвращает сетевые настройки к заводским. Может потребоваться перезагрузка."
+                               FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                    <Button Content="Полный сброс сети" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                            Click="NetworkReset_Click" IsEnabled="{Binding ToolsEnabled}"/>
+                    <TextBlock Text="{Binding NetworkResetStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                </StackPanel>
+            </Border>
+
             <!-- Целостность и конфликты -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>

@@ -107,7 +107,8 @@ public class FakeSwapper
 public class UpdateChecker
 {
     public Action<string> Log { get; set; } = _ => { };
-    private const string RepoApi = "https://api.github.com/repos/bol-van/nokron/releases/latest";
+    private const string RepoApi = "https://api.github.com/repos/YashimaToryu/Nokron-DPI/releases/latest";
+    private const string ReleasesUrl = "https://github.com/YashimaToryu/Nokron-DPI/releases";
 
     public async Task<string> CheckAsync(CancellationToken ct = default)
     {
@@ -124,7 +125,8 @@ public class UpdateChecker
             var local = File.Exists(Path.Combine(AppPaths.Root, "winws.exe"))
                 ? FileVersion(Path.Combine(AppPaths.Root, "winws.exe")) : "?";
 
-            var msg = $"Актуальный релиз nokron: {tag} (опубликован {published}). Версия winws.exe: {local}.";
+            var msg = $"Последний релиз: {tag} (опубликован {published}). Версия движка: {local}. " +
+                        $"Скачать вручную: {ReleasesUrl}";
             Log($"[{DateTime.Now:HH:mm:ss}] Проверка обновлений: {msg}");
             return msg;
         }

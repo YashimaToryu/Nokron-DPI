@@ -18,6 +18,11 @@ public partial class GamesView : System.Windows.Controls.UserControl
         };
     }
 
+    private async void OptimizeGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.ViewModel != null) await App.ViewModel.OptimizeGameAsync();
+    }
+
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (App.ViewModel != null) await App.ViewModel.ScanGamesAsync();

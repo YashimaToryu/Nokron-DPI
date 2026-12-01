@@ -11,7 +11,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Боковое меню -->
-        <Border Grid.Column="0" Background="{StaticResource SkyBrush}"
+        <Border Grid.Column="0" Background="{StaticResource PanelBrush}"
                 BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
@@ -46,28 +46,40 @@
                             <TextBlock Text="Игры" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnQos" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="3">
+                    <Button x:Name="BtnStealth" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="3">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
+                            <TextBlock Text="Невидимость" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnQos" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="4">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Приоритет" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnTools" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="4">
+                    <Button x:Name="BtnTools" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="5">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Инструменты" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnSettings" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="5">
+                    <Button x:Name="BtnSettings" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="6">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Настройки" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnLog" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="6">
+                    <Button x:Name="BtnLog" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="7">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7C3;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Журнал" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnInfo" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="8">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
+                            <TextBlock Text="Информация" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -81,7 +93,7 @@
         </Border>
 
         <!-- Контент -->
-        <Grid Grid.Column="1" Background="{StaticResource BgBrush}">
+        <Grid x:Name="ContentRoot" Grid.Column="1" Background="{StaticResource BgBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -105,10 +117,12 @@
                 <v:ConnectView x:Name="ViewConnect"/>
                 <v:StrategiesView x:Name="ViewStrat" Visibility="Collapsed"/>
                 <v:GamesView x:Name="ViewGames" Visibility="Collapsed"/>
+                <v:StealthView x:Name="ViewStealth" Visibility="Collapsed"/>
                 <v:QosView x:Name="ViewQos" Visibility="Collapsed"/>
                 <v:ToolsView x:Name="ViewTools" Visibility="Collapsed"/>
                 <v:SettingsView x:Name="ViewSettings" Visibility="Collapsed"/>
                 <v:LogView x:Name="ViewLog" Visibility="Collapsed"/>
+                <v:InfoView x:Name="ViewInfo" Visibility="Collapsed"/>
             </Grid>
         </Grid>
     </Grid>

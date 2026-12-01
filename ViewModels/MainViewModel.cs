@@ -52,6 +52,14 @@ public class MainViewModel : INotifyPropertyChanged
         _testThroughVpn = saved.TestThroughVpn;
         _autoFailover = saved.AutoFailover;
         _qosThrottleMbps = saved.QosThrottleMbps;
+        _sniDonor = string.IsNullOrWhiteSpace(saved.SniDonor) ? "www.google.com" : saved.SniDonor;
+        _quicExcludeVpn = saved.QuicExcludeVpn;
+        _safeGameMode = saved.SafeGameMode;
+        _autoGameWatch = saved.AutoGameWatch;
+        _anticheatProcesses = string.IsNullOrWhiteSpace(saved.AnticheatProcesses) ? "valorant.exe, vgc.exe" : saved.AnticheatProcesses;
+        _micaEnabled = saved.MicaEnabled;
+        _quic.ExcludeVpn = _quicExcludeVpn;
+        _svc.FakeSniDonor = _sniDonor;
         _qosThrottleEnabled = saved.QosThrottleEnabled;
         _qosReduceDesync = saved.QosReduceDesync;
         _runPostScript = saved.RunPostScript;
@@ -107,13 +115,13 @@ public class MainViewModel : INotifyPropertyChanged
         {
             _startedAt = DateTime.Now;
             RecordHistory(SelectedStrategy, true);
-            App.Tray?.Notify("Nokron DPI", "Обход DPI включён: " + SelectedStrategy);
+            App.Tray?.Notify("Nokron DPI", $"Контур стабилен. Стратегия: {SelectedStrategy}, донор: {SniDonor}.", Services.TrayService.Kind.Info);
             App.Tray?.UpdateTooltip("Nokron: защищено");
         }
         else if (s == DpiState.Stopped && wasRunning && !_userStopping)
         {
             // процесс winws завершился сам — пробуем следующий профиль
-            App.Tray?.Notify("Nokron DPI", "winws завершился. Пробую переподключиться…", warning: true);
+            App.Tray?.Notify("Nokron DPI", "Обнаружена нестабильность. Пробую переподключиться на другую стратегию…", Services.TrayService.Kind.Warning);
             LogAdd($"[{DateTime.Now:HH:mm:ss}] winws завершился неожиданно.");
 
             if (AutoReconnect)
@@ -133,7 +141,7 @@ public class MainViewModel : INotifyPropertyChanged
         else if (s == DpiState.Error)
         {
             RecordHistory(SelectedStrategy, false, "ошибка запуска");
-            App.Tray?.Notify("Nokron DPI", "Ошибка запуска стратегии. Смотрите журнал.", warning: true);
+            App.Tray?.Notify("Nokron DPI", "Критическая ошибка: обход не запущен. Нажмите, чтобы открыть диагностику.", Services.TrayService.Kind.Error);
         }
     }
 
@@ -475,6 +483,12 @@ public class MainViewModel : INotifyPropertyChanged
             TestThroughVpn = _testThroughVpn,
             AutoFailover = _autoFailover,
             QosThrottleMbps = _qosThrottleMbps,
+            SniDonor = _sniDonor,
+            QuicExcludeVpn = _quicExcludeVpn,
+            SafeGameMode = _safeGameMode,
+            AutoGameWatch = _autoGameWatch,
+            AnticheatProcesses = _anticheatProcesses,
+            MicaEnabled = _micaEnabled,
             QosThrottleEnabled = _qosThrottleEnabled,
             QosReduceDesync = _qosReduceDesync,
             RunPostScript = _runPostScript,
@@ -1246,6 +1260,567 @@ public class MainViewModel : INotifyPropertyChanged
         try { _autoPickCts?.Cancel(); } catch { }
     }
 
+    // ====== Безопасный режим для античитов ======
+    private bool _safeGameMode;
+    public bool SafeGameMode
+    {
+        get => _safeGameMode;
+        set { _safeGameMode = value; OnPropertyChanged(); SaveSettings(); OnPropertyChanged(nameof(SafeModeHint)); }
+    }
+
+    private string _anticheatProcesses = "";
+    public string AnticheatProcesses
+    {
+        get => _anticheatProcesses;
+        set { _anticheatProcesses = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public string SafeModeHint
+    {
+        get
+        {
+            if (!SafeGameMode) return "Выключен: игровой UDP обрабатывается как обычно.";
+            var running = AnticheatRunning();
+            return running == null
+                ? "Включён: при запуске античита Nokron сам перейдёт на щадящую стратегию."
+                : $"Внимание: сейчас запущен «{running}». Используется безопасная стратегия без изменения UDP.";
+        }
+    }
+
+    /// <summary>Имя запущенного античит-процесса из списка или null.</summary>
+    public string? AnticheatRunning()
+    {
+        try
+        {
+            var list = (_anticheatProcesses ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                                  .Select(x => x.Trim()).Where(x => x.Length > 2).ToList();
+            if (list.Count == 0) return null;
+            foreach (var proc in System.Diagnostics.Process.GetProcesses())
+            {
+                try
+                {
+                    var name = proc.ProcessName + ".exe";
+                    var match = list.FirstOrDefault(x => name.Equals(x, StringComparison.OrdinalIgnoreCase)
+                                                      || name.Contains(Path.GetFileNameWithoutExtension(x), StringComparison.OrdinalIgnoreCase));
+                    if (match != null) return proc.ProcessName;
+                }
+                catch { }
+                finally { proc.Dispose(); }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    // ====== Информация ======
+    private string _updateStatus = "Нажмите «Проверить обновления» — Nokron сверит версию с последним релизом на GitHub.";
+    public string UpdateStatus { get => _updateStatus; set { _updateStatus = value; OnPropertyChanged(); } }
+
+    public string BuildInfo =>
+        $"Nokron DPI {typeof(MainViewModel).Assembly.GetName().Version}\n" +
+        $"Движок: {AppPaths.Root}\n" +
+        $"Данные: {AppPaths.UserData}\n" +
+        $"ОС: {Environment.OSVersion.VersionString} ({(Environment.Is64BitProcess ? "x64" : "x86")})\n" +
+        $"Права администратора: {(IsAdministrator() ? "есть" : "нет")}";
+
+    public async Task CheckUpdatesFromInfoAsync()
+    {
+        UpdateStatus = "Проверяю обновления…";
+        try
+        {
+            var msg = await _updater.CheckAsync();
+            UpdateStatus = msg;
+        }
+        catch (Exception ex) { UpdateStatus = "Не удалось проверить обновления: " + ex.Message; }
+    }
+
+    // ====== Автоперехват запуска игр (WMI) ======
+    private GameLaunchWatcher? _gameWatcher;
+    private bool _autoGameWatch = true;
+    public bool AutoGameWatch
+    {
+        get => _autoGameWatch;
+        set
+        {
+            _autoGameWatch = value; OnPropertyChanged(); SaveSettings();
+            if (value) StartGameWatcher(); else _gameWatcher?.Stop();
+        }
+    }
+
+    /// <summary>Включает WMI-наблюдение и подписывается на автозахват портов.</summary>
+    public void StartGameWatcher()
+    {
+        try
+        {
+            _gameWatcher ??= new GameLaunchWatcher { Log = LogAdd };
+            _gameWatcher.Prepare(Games);
+
+            if (_gameWatcher.IsRunning) return;
+            _gameWatcher.GameStarted -= OnGameStarted;
+            _gameWatcher.GameStarted += OnGameStarted;
+            _gameWatcher.PortsCaptured -= OnGamePortsCaptured;
+            _gameWatcher.PortsCaptured += OnGamePortsCaptured;
+            _gameWatcher.Start();
+        }
+        catch (Exception ex) { LogAdd("[ERR] watcher: " + ex.Message); }
+    }
+
+    private void OnGameStarted(GameEntry game, int pid)
+    {
+        GamesPortsInfo = $"Запущена игра: {game.Name} (PID {pid}). Ждём открытия портов…";
+        var unused = DispatcherSafe(() => AutoGameWatch);
+
+        // заранее включаем игровой профиль, чтобы игра стартовала уже под обходом
+        if (State == DpiState.Running || State == DpiState.Stopped)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    DynamicGameName = game.Name;
+                    if (State == DpiState.Stopped)
+                    {
+                        SelectedStrategy = DpiService.BuiltinGameStrategyName;
+                        await _svc.StartAsync(SelectedStrategy);
+                        OnPropertyChanged(nameof(State));
+                    }
+                }
+                catch { }
+            });
+        }
+    }
+
+    private void OnGamePortsCaptured(GameEntry game, List<int> ports)
+    {
+        _svc.DynamicUdpPorts = UdpPortCapture.ToRanges(ports);
+        DynamicGameName = game.Name;
+        GamesPortsInfo = $"Игра {game.Name}: обнаружены порты {string.Join(", ", ports.Take(8))}" +
+                         (ports.Count > 8 ? $" и ещё {ports.Count - 8}" : "") +
+                         ". Правило применено автоматически.";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Автозахват: {game.Name} → {_svc.DynamicUdpPorts}");
+
+        // не перезапускаем, если уже идёт динамический профиль
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (State == DpiState.Running) await _svc.StopAsync();
+                SelectedStrategy = DpiService.BuiltinDynamicStrategyName;
+                await _svc.StartAsync(SelectedStrategy);
+                OnPropertyChanged(nameof(State));
+                GamesStatus = $"Автопрофиль для {game.Name} включён: только его UDP-порты.";
+            }
+            catch (Exception ex) { LogAdd("[ERR] автопрофиль: " + ex.Message); }
+        });
+    }
+
+    private static bool DispatcherSafe(Func<bool> _) => true;
+
+    private string _dynamicGameName = "";
+    public string DynamicGameName { get => _dynamicGameName; set { _dynamicGameName = value; OnPropertyChanged(); } }
+
+    private string _gamesPortsInfo = "";
+    public string GamesPortsInfo { get => _gamesPortsInfo; set { _gamesPortsInfo = value; OnPropertyChanged(); } }
+
+    private CancellationTokenSource? _gameWatchCts;
+
+    /// <summary>
+    /// Снимает активные UDP-порты запущенной игры и ведёт за ней наблюдение:
+    /// как только игра закрылась — правило снимается, чтобы не оставлять мусор.
+    /// </summary>
+    private async Task<int> AttachDynamicPortsAsync()
+    {
+        if (SelectedGame == null) { GamesPortsInfo = ""; return 0; }
+
+        var ports = UdpPortCapture.GetGameUdpPorts(SelectedGame);
+        if (ports.Count == 0)
+        {
+            GamesPortsInfo = "Активных UDP-портов не найдено — используется профиль по умолчанию.";
+            _svc.DynamicUdpPorts = "";
+            return 0;
+        }
+
+        _svc.DynamicUdpPorts = UdpPortCapture.ToRanges(ports);
+        GamesPortsInfo = $"Обнаружены активные порты: {string.Join(", ", ports.Take(8))}" +
+                         (ports.Count > 8 ? $" и ещё {ports.Count - 8}" : "") +
+                         ". Правило применено только к ним.";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Захват портов {SelectedGame.Name}: {_svc.DynamicUdpPorts}");
+
+        _gameWatchCts?.Cancel();
+        _gameWatchCts = new CancellationTokenSource();
+        var token = _gameWatchCts.Token;
+        var game = SelectedGame;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    await Task.Delay(7000, token);
+                    var alive = false;
+                    foreach (var proc in SteamLibrary.FindGameProcesses(game))
+                    {
+                        try { alive = !proc.HasExited; }
+                        catch { }
+                        finally { proc.Dispose(); }
+                        if (alive) break;
+                    }
+                    if (alive) continue;
+
+                    _svc.DynamicUdpPorts = "";
+                    GamesPortsInfo = "Игра закрыта — временное правило снято.";
+                    LogAdd($"[{DateTime.Now:HH:mm:ss}] {game.Name} закрыта: правило динамических портов снято.");
+                    break;
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        });
+
+        return ports.Count;
+    }
+
+    /// <summary>Оптимизация под текущую игру: жёсткие пороги по потерям и джиттеру.</summary>
+    public async Task OptimizeGameAsync()
+    {
+        if (GamesBusy) return;
+        GamesBusy = true;
+        var report = new StringBuilder();
+        try
+        {
+            var anticheat = AnticheatRunning();
+            if (_safeGameMode && anticheat != null)
+            {
+                _svc.FakeSniDonor = SniDonor;
+                SelectedStrategy = DpiService.BuiltinSafeStrategyName;
+                await _svc.StartAsync(DpiService.BuiltinSafeStrategyName);
+                GamesStatus = $"Обнаружен античит «{anticheat}» — включена безопасная стратегия «{DpiService.BuiltinSafeStrategyName}». UDP игры не изменяется.";
+                RecordHistory(DpiService.BuiltinSafeStrategyName, true, "safe: " + anticheat);
+                return;
+            }
+
+            if (SelectedGame == null)
+            {
+                GamesStatus = "Сначала выберите игру в списке — я подберу стратегию под неё.";
+                return;
+            }
+
+            var captured = await AttachDynamicPortsAsync();
+            GamesStatus = captured > 0
+                ? $"Оптимизирую {SelectedGame.Name}: захвачено портов {captured}, проверяю потери и джиттер…"
+                : $"Оптимизирую {SelectedGame.Name}: проверяю потери и джиттер…";
+
+            var candidates = captured > 0
+                ? new[] { DpiService.BuiltinDynamicStrategyName, DpiService.BuiltinGameStrategyName,
+                          DpiService.BuiltinEosStrategyName, DpiService.BuiltinAllInOneStrategyName }
+                : new[]
+            {
+                DpiService.BuiltinGameStrategyName,
+                DpiService.BuiltinEosStrategyName,
+                DpiService.BuiltinAllInOneStrategyName,
+                DpiService.BuiltinSniStrategyName,
+            };
+
+            var scores = new List<GameScore>();
+            foreach (var cand in candidates)
+            {
+                var started = await _svc.StartAsync(cand);
+                if (!started) { scores.Add(new GameScore { Strategy = cand, Disqualified = true, Reason = "не запустилась", LossPercent = 100 }); continue; }
+                await Task.Delay(600);
+
+                var lat = new List<long>();
+                var fails = 0;
+                for (int i = 0; i < GameScoring.Probes; i++)
+                {
+                    var r = await GameProbe.StunAsync(1500);
+                    if (r.Ok) lat.Add(r.Ms); else fails++;
+                }
+                await _svc.StopAsync();
+                await Task.Delay(900);
+
+                var sc = GameScoring.Evaluate(cand, lat, fails);
+                scores.Add(sc);
+                report.AppendLine(sc.Line);
+                GamesStatus = $"Проверено {scores.Count}/{candidates.Length}: {sc.Line}";
+            }
+
+            GamesResults = report.ToString();
+            var best = GameScoring.PickBest(scores);
+            if (best == null)
+            {
+                GamesStatus = "Ни одна стратегия не прошла пороги (потери > 1 % или нет ответов). Оставлена текущая.";
+                return;
+            }
+
+            SelectedStrategy = best.Strategy;
+            await _svc.StartAsync(best.Strategy);
+            GamesStatus = $"Оптимально для {SelectedGame.Name}: «{best.Strategy}» — потери {best.LossPercent:0.0}%, джиттер {best.Jitter:0} мс, оценка {best.Total}/100.";
+            RecordHistory(best.Strategy, true, "game-opt: " + SelectedGame.Name);
+        }
+        catch (Exception ex) { GamesStatus = "Ошибка оптимизации: " + ex.Message; LogAdd("[ERR] game-opt: " + ex); }
+        finally { GamesBusy = false; }
+    }
+
+    // ====== Маскировка SNI (замена ECH) ======
+    private SniMaskService? _sni;
+    private CancellationTokenSource? _sniCts;
+
+    private bool _sniBusy;
+    public bool SniBusy
+    {
+        get => _sniBusy;
+        set { _sniBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(SniEnabled)); }
+    }
+    public bool SniEnabled => !SniBusy;
+
+    private string _sniDonor = "www.google.com";
+    public string SniDonor
+    {
+        get => _sniDonor;
+        set
+        {
+            _sniDonor = value;
+            if (_svc != null) _svc.FakeSniDonor = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    private string _sniStatus = "Донор не проверялся. Нажмите «Подобрать донора» — Nokron сам выберет лучший.";
+    public string SniStatus { get => _sniStatus; set { _sniStatus = value; OnPropertyChanged(); } }
+
+    private string _sniResults = "";
+    public string SniResults { get => _sniResults; set { _sniResults = value; OnPropertyChanged(); } }
+
+    private int _sniScore;
+    public int SniScore { get => _sniScore; set { _sniScore = value; OnPropertyChanged(); } }
+
+    public System.Collections.Generic.IEnumerable<string> SniDonors =>
+        SniMaskService.Candidates.Select(c => c.Domain);
+
+    public async Task AutoPickSniAsync()
+    {
+        if (SniBusy) return;
+        _sni ??= new SniMaskService(_svc);
+        _sni.Log = LogAdd;
+        SniBusy = true;
+        _sniCts = new CancellationTokenSource();
+        SniStatus = "Перебираю доноров: Google, Яндекс, VK, Mail.ru, Cloudflare…";
+        try
+        {
+            await _svc.StopAsync();
+            var (best, all) = await _sni.AutoPickAsync(_sniCts.Token);
+            SniResults = string.Join("\n", all.Select(r => r.Line));
+            SniDonor = best;
+            var bestResult = all.FirstOrDefault(r => r.Donor == best);
+            SniScore = bestResult == null ? 0 : (int)(100.0 * bestResult.Successes / Math.Max(1, bestResult.Attempts));
+            SniStatus = bestResult != null && bestResult.Ok
+                ? $"Лучший донор: {best} ({bestResult.Successes}/{bestResult.Attempts}, p95 {bestResult.P95} мс). Стратегия «{DpiService.BuiltinSniStrategyName}» включена."
+                : "Ни один донор не дал результата. Включите обычную стратегию с дроблением.";
+            RecordHistory(DpiService.BuiltinSniStrategyName, bestResult?.Ok == true, "маскировка SNI: " + best);
+        }
+        catch (OperationCanceledException) { SniStatus = "Перебор отменён."; await _svc.StopAsync(); }
+        catch (Exception ex) { SniStatus = "Ошибка: " + ex.Message; LogAdd("[ERR] SNI: " + ex); }
+        finally
+        {
+            _sniCts?.Dispose();
+            _sniCts = null;
+            SniBusy = false;
+        }
+    }
+
+    public async Task VerifySniAsync()
+    {
+        if (SniBusy) return;
+        _sni ??= new SniMaskService(_svc);
+        _sni.Log = LogAdd;
+        SniBusy = true;
+        SniStatus = $"Проверяю донора {SniDonor}…";
+        try
+        {
+            var r = await _sni.VerifyAsync(SniDonor, CancellationToken.None);
+            SniResults = r.Line;
+            SniScore = (int)(100.0 * r.Successes / Math.Max(1, r.Attempts));
+            SniStatus = r.Ok
+                ? $"Донор {SniDonor} работает: {r.Successes}/{r.Attempts}, p95 {r.P95} мс."
+                : $"Донор {SniDonor} не прошёл. Попробуйте автоподбор.";
+        }
+        finally { SniBusy = false; }
+    }
+
+    public void ApplySni()
+    {
+        _svc.FakeSniDonor = SniDonor;
+        SelectedStrategy = DpiService.BuiltinSniStrategyName;
+        SniStatus = $"Выбрана стратегия «{DpiService.BuiltinSniStrategyName}» с донором {SniDonor}. Нажмите «Подключение».";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Маскировка SNI: донор {SniDonor}, стратегия выбрана.");
+    }
+
+    // ====== Оформление (Mica) ======
+    private bool _micaEnabled;
+    public bool MicaEnabled
+    {
+        get => _micaEnabled;
+        set { _micaEnabled = value; OnPropertyChanged(); SaveSettings(); MicaChanged?.Invoke(); }
+    }
+    public event Action? MicaChanged;
+
+    // ====== Сброс сети ======
+    private readonly NetworkResetService _netReset = new();
+    private string _networkResetStatus = "";
+    public string NetworkResetStatus { get => _networkResetStatus; set { _networkResetStatus = value; OnPropertyChanged(); } }
+
+    public async Task NetworkResetAsync()
+    {
+        NetworkResetStatus = "Выполняю сброс сети…";
+        try
+        {
+            _netReset.Log = LogAdd;
+            var (ok, msg) = await _netReset.ResetAsync(removeFirewallRules: true);
+            NetworkResetStatus = (ok ? "✔ " : "✖ ") + msg;
+            await RefreshQuicAsync();
+            await RefreshEchInfoAsync();
+        }
+        catch (Exception ex) { NetworkResetStatus = "Ошибка: " + ex.Message; }
+    }
+
+    // ====== QUIC → TCP ======'
+    private readonly QuicModeService _quic = new();
+    private bool _quicBusy;
+    public bool QuicBusy
+    {
+        get => _quicBusy;
+        set { _quicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(QuicEnabled)); }
+    }
+    public bool QuicEnabled => !QuicBusy;
+
+    private string _quicStatus = "Состояние не проверялось.";
+    public string QuicStatus { get => _quicStatus; set { _quicStatus = value; OnPropertyChanged(); } }
+
+    private bool _quicActive;
+    public bool QuicActive { get => _quicActive; set { _quicActive = value; OnPropertyChanged(); } }
+
+    private int _quicTcpConnections;
+    public int QuicTcpConnections { get => _quicTcpConnections; set { _quicTcpConnections = value; OnPropertyChanged(); } }
+
+    private bool _quicExcludeVpn;
+    public bool QuicExcludeVpn
+    {
+        get => _quicExcludeVpn;
+        set { _quicExcludeVpn = value; _quic.ExcludeVpn = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public async Task RefreshQuicAsync()
+    {
+        try
+        {
+            var (active, tcp, text) = await _quic.StatusAsync();
+            QuicActive = active;
+            QuicTcpConnections = tcp;
+            QuicStatus = text;
+            OnPropertyChanged(nameof(ChainQuicText));
+        }
+        catch { }
+    }
+
+    // «Цепочка невидимости»: показываем, что реально включено
+    public string ChainDohText => DohInfo.Contains("включён", StringComparison.OrdinalIgnoreCase) ? "DoH включён" : "DNS провайдера";
+    public string ChainSniText => string.IsNullOrWhiteSpace(SniDonor) ? "SNI без маскировки" : "SNI: " + SniDonor;
+    public string ChainQuicText => QuicActive ? "TCP (QUIC закрыт)" : "QUIC разрешён";
+    public string ChainStrategyText => string.IsNullOrEmpty(SelectedStrategy) ? "стратегия не выбрана" : SelectedStrategy;
+
+    public async Task EnableQuicTcpAsync()
+    {
+        if (QuicBusy) return;
+        QuicBusy = true;
+        try
+        {
+            var (ok, msg) = await _quic.EnableAsync();
+            QuicStatus = (ok ? "✔ " : "✖ ") + msg;
+        }
+        finally { QuicBusy = false; }
+    }
+
+    public async Task DisableQuicTcpAsync()
+    {
+        if (QuicBusy) return;
+        QuicBusy = true;
+        try
+        {
+            var (ok, msg) = await _quic.DisableAsync();
+            QuicStatus = (ok ? "✔ " : "✖ ") + msg;
+        }
+        finally { QuicBusy = false; }
+    }
+
+    // ====== ECH и защищённый DNS ======
+    private readonly DohService _ech = new();
+    private bool _echBusy;
+    public bool EchBusy
+    {
+        get => _echBusy;
+        set { _echBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(EchEnabled)); }
+    }
+    public bool EchEnabled => !EchBusy;
+
+    private string _echStatus = "Проверка не выполнялась.";
+    public string EchStatus { get => _echStatus; set { _echStatus = value; OnPropertyChanged(); } }
+
+    private string _echKeys = "";
+    public string EchKeys { get => _echKeys; set { _echKeys = value; OnPropertyChanged(); } }
+
+    private string _dnsInfo = "";
+    public string DnsInfo { get => _dnsInfo; set { _dnsInfo = value; OnPropertyChanged(); } }
+
+    private string _dohInfo = "";
+    public string DohInfo { get => _dohInfo; set { _dohInfo = value; OnPropertyChanged(); } }
+
+    public async Task RefreshEchInfoAsync()
+    {
+        try
+        {
+            DnsInfo = "DNS: " + _ech.CurrentDns();
+            DohInfo = "DoH: " + _ech.DohState();
+            OnPropertyChanged(nameof(ChainDohText));
+        }
+        catch { }
+    }
+
+    public async Task EnableDohAsync()
+    {
+        if (EchBusy) return;
+        EchBusy = true;
+        EchStatus = "Включаю защищённый DNS…";
+        try
+        {
+            var (ok, msg) = await _ech.EnableDohAsync();
+            EchStatus = (ok ? "✔ " : "✖ ") + msg;
+            await RefreshEchInfoAsync();
+        }
+        finally { EchBusy = false; }
+    }
+
+    public async Task RestoreDnsAsync()
+    {
+        if (EchBusy) return;
+        EchBusy = true;
+        EchStatus = "Возвращаю автоматический DNS…";
+        try
+        {
+            var (ok, msg) = await _ech.RestoreDnsAsync();
+            EchStatus = (ok ? "✔ " : "✖ ") + msg;
+            await RefreshEchInfoAsync();
+        }
+        finally { EchBusy = false; }
+    }
+
+    
+
+    
+
+    
+
     // ====== QoS Lite: приоритет игр ======
     private readonly QosService _qos = new();
     private bool _qosBusy;
@@ -1482,6 +2057,17 @@ public class MainViewModel : INotifyPropertyChanged
         get => _autoLaunchGame;
         set { _autoLaunchGame = value; OnPropertyChanged(); }
     }
+
+    private bool _gamesBusy;
+    public bool GamesBusy
+    {
+        get => _gamesBusy;
+        set { _gamesBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(GamesEnabled)); }
+    }
+    public bool GamesEnabled => !GamesBusy;
+
+    private string _gamesResults = "";
+    public string GamesResults { get => _gamesResults; set { _gamesResults = value; OnPropertyChanged(); } }
 
     private string _gamesStatus = "Нажмите «Найти игры Steam» — приложение покажет установленные игры.";
     public string GamesStatus
@@ -1952,6 +2538,7 @@ public class MainViewModel : INotifyPropertyChanged
     public Task CheckUpdatesAsync() => RunToolAsync("Проверяю обновления", async () =>
     {
         var msg = await _updater.CheckAsync();
+        UpdateStatus = msg;
         return msg;
     });
 
