@@ -33,6 +33,9 @@ public class DpiService
     public string GameFilterUdpRange { get; set; } = "1024-65535";
     public bool IpsetFilter { get; set; } = true;
 
+    /// <summary>Домен-донор для подмены SNI в фейковом TLS-пакете.</summary>
+    public string FakeSniDonor { get; set; } = "www.google.com";
+
     public static string BaseDir => AppPaths.Root;   // папка с winws/стратегиями/списками
     public string StrategiesDir => Path.Combine(BaseDir, "strategies");
     public string ListsDir => Path.Combine(BaseDir, "lists");
@@ -43,6 +46,12 @@ public class DpiService
     public const string BuiltinDs3StrategyName = "DARK SOULS (порт 50050)";
     public const string BuiltinEosStrategyName = "EPIC / Space Marine 2 (EOS)";
     public const string BuiltinAllInOneStrategyName = "EPIC + YouTube + Discord";
+    public const string BuiltinSniStrategyName = "МАСКИРОВКА SNI (донор)";
+    public const string BuiltinSafeStrategyName = "БЕЗОПАСНЫЙ РЕЖИМ (античиты)";
+    public const string BuiltinDynamicStrategyName = "ИГРА (динамические порты)";
+
+    /// <summary>Порты, захваченные у запущенной игры (заполняется перед стартом).</summary>
+    public string DynamicUdpPorts { get; set; } = string.Empty;
 
     public IReadOnlyList<BuiltinStrategy> BuiltinStrategies => new List<BuiltinStrategy>
     {
@@ -50,6 +59,21 @@ public class DpiService
         {
             Name = BuiltinAllInOneStrategyName,
             Description = "Epic Online Services (Space Marine 2) + Discord (голос и медиа) + YouTube/Google + Dark Souls в одном профиле. Порты не пересекаются, голос Discord не заливается фейками."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinDynamicStrategyName,
+            Description = "Игра с эфемерными портами: Nokron сам снимает активные UDP-порты процесса и обрабатывает только их. После закрытия игры правило снимается."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinSafeStrategyName,
+            Description = "Щадящий профиль для игр с агрессивными античитами: только TCP и лёгкий fake, без disorder, без сложного дробления и без изменения UDP-трафика. Минимальный риск для EAC/Vanguard/Ricochet."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinSniStrategyName,
+            Description = "Подмена SNI в фейковом пакете: DPI видит обращение к разрешённому донору (Google, Яндекс, VK), а соединение идёт к нужному серверу. Донор подбирается автоматически."
         }
     };
 
@@ -110,6 +134,9 @@ public class DpiService
                               : strategyName == BuiltinDs3StrategyName ? BuildDs3StrategyArgs()
                               : strategyName == BuiltinEosStrategyName ? BuildEosStrategyArgs()
                               : strategyName == BuiltinAllInOneStrategyName ? BuildAllInOneStrategyArgs()
+                              : strategyName == BuiltinSniStrategyName ? BuildSniStrategyArgs()
+                              : strategyName == BuiltinSafeStrategyName ? BuildSafeStrategyArgs()
+                              : strategyName == BuiltinDynamicStrategyName ? BuildDynamicGameArgs()
                               : BuildListsStrategyArgs(),
                     WorkingDirectory = BaseDir,
                     UseShellExecute = false,
@@ -212,6 +239,87 @@ public class DpiService
         // игры (UDP) — главный профиль для Dark Souls III / кооператива
         sb.Append($"--filter-udp={udpGame} --dpi-desync=fake --dpi-desync-repeats=10 --dpi-desync-any-protocol=1 " +
                   $"--dpi-desync-cutoff=n3 --dpi-desync-fake-unknown-udp=\"{bin}ACTIVE_GAME_UDP.bin\"");
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Игровой профиль под захваченные порты: обрабатываем только реальные порты игры,
+    /// остальной трафик не трогаем — меньше риска и меньше побочных эффектов.
+    /// </summary>
+    public string BuildDynamicGameArgs()
+    {
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "1024-65535" : DynamicUdpPorts;
+        var sb = new StringBuilder();
+
+        string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+
+        // игровой UDP: только захваченные порты, щадящий fake без сложного дробления
+        sb.Append("--wf-udp=" + ports + " --wf-tcp=443 ");
+        sb.Append($"--filter-udp={ports} --filter-l7=quic,stun,discord " +
+                  "--dpi-desync=fake --dpi-desync-repeats=6 " +
+                  "--dpi-desync-fake-discord=\"" + BinDir.TrimEnd('\\') + "\\ACTIVE_DISCORD_UDP.bin\" --new ");
+
+        // TCP на всякий случай — базовый обход
+        sb.Append($"--filter-tcp=443 {hostEx} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  $"--dpi-desync-fake-tls-mod=rnd,sni={FakeSniDonor}");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Безопасный профиль для античитов: не трогаем игровой UDP вообще, только TCP 443
+    /// с минимальным вмешательством (fake + одиночный split). Никакого disorder и сложной
+    /// фрагментации — античиты реагируют именно на них.
+    /// </summary>
+    public string BuildSafeStrategyArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var sb = new StringBuilder();
+
+        string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
+
+        sb.Append("--wf-tcp=80,443 ");
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=4 " +
+                  $"--dpi-desync-fake-tls-mod=rnd,sni={FakeSniDonor} --new ");
+        sb.Append($"--filter-tcp=80 {hostIn} --dpi-desync=fake --dpi-desync-repeats=3 " +
+                  $"--dpi-desync-fake-http=\"{bin}tls_clienthello_www_sferum_ru.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Стратегия «Маскировка SNI»: фейковый TLS-пакет получает SNI разрешённого донора,
+    /// настоящий ClientHello дробится, чтобы DPI не собрал его целиком.
+    /// </summary>
+    public string BuildSniStrategyArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var donor = string.IsNullOrWhiteSpace(FakeSniDonor) ? "www.google.com" : FakeSniDonor.Trim();
+        var sb = new StringBuilder();
+
+        string hostEx = $"--hostlist-exclude=\"{lists}list-exclude.txt\" --hostlist-exclude=\"{lists}list-exclude-user.txt\"";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
+        var g = File.Exists(Path.Combine(ListsDir, "list-google.txt")) ? $"--hostlist=\"{lists}list-google.txt\" " : string.Empty;
+
+        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
+
+        // основной TLS: фейк с донором + дробление
+        sb.Append($"--filter-tcp=443 {hostIn} {g}--dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-split-seqovl=568 --dpi-desync-fooling=ts --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-split-seqovl-pattern=\"{bin}tls_clienthello_4pda_to.bin\" " +
+                  $"--dpi-desync-fake-tls-mod=rnd,dupsid,sni={donor} --new ");
+
+        // обычный http
+        sb.Append($"--filter-tcp=80 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  $"--dpi-desync-repeats=6 --dpi-desync-fake-http=\"{bin}tls_clienthello_www_sferum_ru.bin\" --new ");
+
+        // QUIC
+        sb.Append($"--filter-udp=443 {hostIn} --dpi-desync=fake --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\"");
 
         return sb.ToString();
     }

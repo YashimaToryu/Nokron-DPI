@@ -23,6 +23,13 @@ public class AppSettings
     public int QosThrottleMbps { get; set; } = 5;
     public bool QosThrottleEnabled { get; set; } = true;
     public bool QosReduceDesync { get; set; }
+    public string SniDonor { get; set; } = "www.google.com";
+    public bool QuicExcludeVpn { get; set; }
+    public bool MicaEnabled { get; set; }
+    public bool SafeGameMode { get; set; }
+    public bool AutoGameWatch { get; set; } = true;
+    public string AnticheatProcesses { get; set; } =
+        "valorant.exe, vgc.exe, riotclient.exe, escapefromtarkov.exe, BEService.exe, EasyAntiCheat.exe, fortniteclient-win64-shipping.exe";
 }
 
 public static class SettingsStore

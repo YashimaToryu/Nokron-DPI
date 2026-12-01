@@ -27,17 +27,34 @@ public class TrayService : IDisposable
         menu.Items.Add("Выход", null, (_, _) => _exit());
         _icon.ContextMenuStrip = menu;
         _icon.DoubleClick += (_, _) => _open();
+        _icon.BalloonTipClicked += (_, _) => { try { NotifyClicked?.Invoke(_lastKind); } catch { } };
     }
 
-    /// <summary>Всплывающее уведомление в трее (падение, автопереподключение, смена профиля).</summary>
+    public enum Kind { Info, Warning, Error }
+
+    /// <summary>Клик по уведомлению (например, чтобы открыть диагностику при ошибке).</summary>
+    public event Action<Kind>? NotifyClicked;
+
+    private Kind _lastKind = Kind.Info;
+
+    /// <summary>Всплывающее уведомление в трее: зелёное (инфо), жёлтое (предупреждение), красное (ошибка).</summary>
     public void Notify(string title, string text, bool warning = false)
+        => Notify(title, text, warning ? Kind.Warning : Kind.Info);
+
+    public void Notify(string title, string text, Kind kind)
     {
         try
         {
+            _lastKind = kind;
             _icon.BalloonTipTitle = title;
             _icon.BalloonTipText = text;
-            _icon.BalloonTipIcon = warning ? ToolTipIcon.Warning : ToolTipIcon.Info;
-            _icon.ShowBalloonTip(5000);
+            _icon.BalloonTipIcon = kind switch
+            {
+                Kind.Error => ToolTipIcon.Error,
+                Kind.Warning => ToolTipIcon.Warning,
+                _ => ToolTipIcon.Info,
+            };
+            _icon.ShowBalloonTip(6000);
         }
         catch { }
     }

@@ -158,6 +158,91 @@ public static class SmartScore
         name.Contains("SIMPLE FAKE ALT2", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>
+/// Оценка стратегии именно для игры: важны не средний пинг, а потери и джиттер.
+/// Жёсткие правила: потеря пакетов > 1 % — дисквалификация, джиттер > 15 мс — штраф.
+/// </summary>
+public class GameScore
+{
+    public string Strategy { get; set; } = string.Empty;
+    public int Sent { get; set; }
+    public int Received { get; set; }
+    public double LossPercent { get; set; }
+    public long P50 { get; set; }
+    public long P95 { get; set; }
+    public double Jitter { get; set; }
+    public bool Disqualified { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public int Total { get; set; }
+
+    public string Line =>
+        $"{Strategy}: {(Disqualified ? "дисквалифицирована" : Total + "/100")} — " +
+        $"потери {LossPercent:0.0}%, пинг {P50}/{P95} мс, джиттер {Jitter:0} мс" +
+        (string.IsNullOrEmpty(Reason) ? "" : " (" + Reason + ")");
+}
+
+public static class GameScoring
+{
+    /// <summary>Порог потерь, после которого стратегия для игры непригодна.</summary>
+    public const double MaxLossPercent = 1.0;
+
+    /// <summary>Порог джиттера: выше — стратегия теряет половину баллов.</summary>
+    public const double MaxJitterMs = 15.0;
+
+    public const int Probes = 10;
+
+    /// <summary>
+    /// Считает оценку по результатам серии UDP-замеров.
+    /// Порядок важен: сначала отсекаем негодные, потом считаем баллы.
+    /// </summary>
+    public static GameScore Evaluate(string strategy, List<long> latencies, int failures)
+    {
+        var score = new GameScore { Strategy = strategy };
+        var sent = latencies.Count + failures;
+        score.Sent = sent;
+        score.Received = latencies.Count;
+        score.LossPercent = sent == 0 ? 100 : failures * 100.0 / sent;
+
+        if (latencies.Count == 0)
+        {
+            score.Disqualified = true;
+            score.Reason = "нет ответов";
+            return score;
+        }
+
+        var sorted = latencies.OrderBy(x => x).ToList();
+        score.P50 = sorted[(int)Math.Clamp(Math.Ceiling(sorted.Count * 0.50) - 1, 0, sorted.Count - 1)];
+        score.P95 = sorted[(int)Math.Clamp(Math.Ceiling(sorted.Count * 0.95) - 1, 0, sorted.Count - 1)];
+        score.Jitter = latencies.Select(x => Math.Abs(x - sorted.Average())).Average();
+
+        // ЖЁСТКОЕ правило №1: потери выше порога — сразу мимо
+        if (score.LossPercent > MaxLossPercent)
+        {
+            score.Disqualified = true;
+            score.Reason = $"потери {score.LossPercent:0.0}% > {MaxLossPercent}%";
+            return score;
+        }
+
+        // база: 70 за низкий пинг, 30 за стабильность
+        var latencyPart = Math.Clamp((200 - score.P95) / 200.0 * 70, 0, 70);
+        var stabilityPart = Math.Clamp((MaxJitterMs - score.Jitter) / MaxJitterMs * 30, 0, 30);
+
+        // ЖЁСТКОЕ правило №2: большой джиттер — штраф 50 баллов
+        var penalty = score.Jitter > MaxJitterMs ? 50 : 0;
+        if (penalty > 0) score.Reason = $"джиттер {score.Jitter:0} мс > {MaxJitterMs} мс";
+
+        score.Total = (int)Math.Clamp(latencyPart + stabilityPart - penalty, 0, 100);
+        return score;
+    }
+
+    /// <summary>Из списка выбирает лучшую: только недисквалифицированные, максимум баллов.</summary>
+    public static GameScore? PickBest(IEnumerable<GameScore> scores) =>
+        scores.Where(s => !s.Disqualified && s.Total > 0)
+              .OrderByDescending(s => s.Total)
+              .ThenBy(s => s.Jitter)
+              .FirstOrDefault();
+}
+
 /// <summary>Локальная история: провайдер (локальная подсеть) → лучшая стратегия и баллы.</summary>
 public static class ProviderHistory
 {

@@ -179,6 +179,8 @@ public class ServiceManager
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Nokron.Services.Enc.Oem,
+                StandardErrorEncoding = Nokron.Services.Enc.Oem,
             };
             using var p = Process.Start(psi)!;
             var text = await p.StandardOutput.ReadToEndAsync();

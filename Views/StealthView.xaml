@@ -1,0 +1,152 @@
+<UserControl x:Class="Nokron.Views.StealthView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Nokron.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+        <StackPanel Margin="28,22,28,22">
+            <Grid Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Невидимость" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="Маскировка имени сайта и принудительный TCP — чтобы DPI было не за что зацепиться"
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Цепочка невидимости -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Цепочка невидимости" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <WrapPanel>
+                        <Border Background="#1B2033" CornerRadius="8" Padding="12,7" Margin="0,0,6,6">
+                            <TextBlock Text="Ваш ПК" FontSize="12"/>
+                        </Border>
+                        <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Border Background="#1B2033" CornerRadius="8" Padding="12,7" Margin="0,0,6,6">
+                            <TextBlock Text="{Binding ChainDohText}" FontSize="12"/>
+                        </Border>
+                        <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Border Background="#1B2033" CornerRadius="8" Padding="12,7" Margin="0,0,6,6">
+                            <TextBlock Text="{Binding ChainSniText}" FontSize="12"/>
+                        </Border>
+                        <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Border Background="#1B2033" CornerRadius="8" Padding="12,7" Margin="0,0,6,6">
+                            <TextBlock Text="{Binding ChainQuicText}" FontSize="12"/>
+                        </Border>
+                        <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Border Background="#243052" CornerRadius="8" Padding="12,7" Margin="0,0,6,6">
+                            <TextBlock Text="Интернет" FontSize="12" Foreground="{StaticResource AccentSoftBrush}"/>
+                        </Border>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ChainStrategyText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Маскировка SNI -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Маскировка SNI" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Вместо шифрования имени сайта (ECH, который в России блокируется) мы подменяем его в фейковом TLS-пакете: DPI видит обращение к разрешённому донору (Google, Яндекс, ВК, Mail.ru), пропускает пакет, а реальное соединение идёт к нужному серверу. Настоящий ClientHello при этом дробится, чтобы DPI не мог собрать его целиком. Автоподбор перебирает доноров и проверяет реальное TLS-рукопожатие к Discord и YouTube."/>
+                    </StackPanel>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Донор:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Grid.Column="1" Height="38" VerticalContentAlignment="Center" IsEditable="True"
+                                  ItemsSource="{Binding SniDonors}" Text="{Binding SniDonor, UpdateSourceTrigger=PropertyChanged}"/>
+                        <Button Grid.Column="2" Content="Применить" Style="{StaticResource PrimaryButton}" Height="38"
+                                Padding="24,0" Margin="8,0,0,0" Click="ApplySni_Click" IsEnabled="{Binding SniEnabled}"/>
+                        <Button Grid.Column="3" Content="Проверить" Style="{StaticResource GhostButton}" Height="38"
+                                Padding="22,0" Margin="8,0,0,0" Click="VerifySni_Click" IsEnabled="{Binding SniEnabled}"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Подобрать донора автоматически" Style="{StaticResource GhostButton}"
+                                Click="AutoSni_Click" IsEnabled="{Binding SniEnabled}"/>
+                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="16,0,6,0"
+                                   Foreground="{StaticResource AccentBrush}" FontSize="14"/>
+                        <TextBlock Text="успех:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                        <TextBlock Text="{Binding SniScore}" VerticalAlignment="Center" Margin="4,0,0,0"
+                                   Foreground="{StaticResource AccentSoftBrush}" FontSize="12" FontWeight="SemiBold"/>
+                        <TextBlock Text="%" VerticalAlignment="Center" Foreground="{StaticResource AccentSoftBrush}" FontSize="12"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding SniStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                    <TextBlock Text="{Binding SniResults}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                    <ProgressBar Height="4" IsIndeterminate="True" Margin="0,8,0,0" Background="#0D0F17"
+                                 Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                 Visibility="{Binding SniBusy, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- QUIC -> TCP -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="QUIC → TCP (принудительно)" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Многие сайты и приложения используют QUIC (UDP 443). DPI разбирает его хуже, но и рвёт чаще, а наш обход работает на TCP. Этот режим блокирует исходящий UDP 443 правилом брандмауэра — браузер сам откатывается на обычный TCP (HTTP/2), где дробление и подмена SNI работают стабильно. Правило называется Nokron_QUIC_block и снимается кнопкой. Минус: голосовые чаты и игры, использующие QUIC, могут стать медленнее — но Discord-голос идёт по своим портам и не затронут."/>
+                    </StackPanel>
+                    <Border Background="#131A2B" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding QuicActive}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource OkBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding QuicStatus}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <CheckBox Content="Не блокировать QUIC для VPN и локальной сети" IsChecked="{Binding QuicExcludeVpn}" Margin="0,10,0,0"/>
+                    <TextBlock Text="Полезно, если через VPN или локальную сеть идут игры и корпоративные сервисы, которым нужен UDP 443."
+                               FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="2,2,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Заставить использовать TCP" Style="{StaticResource PrimaryButton}"
+                                Click="QuicOn_Click" IsEnabled="{Binding QuicEnabled}"/>
+                        <Button Content="Вернуть QUIC" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                Click="QuicOff_Click" IsEnabled="{Binding QuicEnabled}"/>
+                    </StackPanel>
+                    <ProgressBar Height="4" IsIndeterminate="True" Margin="0,8,0,0" Background="#0D0F17"
+                                 Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                 Visibility="{Binding QuicBusy, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- DoH -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Защищённый DNS (DoH)" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Шифрует DNS-запросы, чтобы провайдер не видел и не подменял их. Включать только при выключенном VPN: у VPN свой DNS, и смена DNS на сетевом адаптере обрывает интернет. Приложение проверяет, что после смены имена резолвятся, и само откатывает настройки, если что-то сломалось."/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DnsInfo}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
+                    <TextBlock Text="{Binding DohInfo}" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Content="Включить DoH" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
+                                Click="EnableDoh_Click" IsEnabled="{Binding EchEnabled}"/>
+                        <Button Content="Вернуть DNS провайдера" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
+                                Click="RestoreDns_Click" IsEnabled="{Binding EchEnabled}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding EchStatus}" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

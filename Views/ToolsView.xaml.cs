@@ -28,6 +28,20 @@ public partial class ToolsView : System.Windows.Controls.UserControl
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.CheckUpdatesAsync(); }
     private async void SwapFake_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.SwapFakeAsync(); }
 
+
+
+
+    private async void NetworkReset_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(
+            "Полный сброс сети:\n\n• очистка DNS-кэша\n• сброс сокетов (winsock)\n• сброс стека TCP/IP\n" +
+            "• снятие правил Nokron из брандмауэра\n• перезапуск сетевого адаптера\n\n" +
+            "Интернет может пропасть на 10–30 секунд, а Windows может потребовать перезагрузку. Продолжить?",
+            "Nokron DPI — сброс сети", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        if (VM != null) await VM.NetworkResetAsync();
+    }
+
     private void AddInclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: false); }
     private void AddExclude_Click(object sender, RoutedEventArgs e) { VM?.AddDomain(toExclude: true); }
     private void RemoveDomain_Click(object sender, RoutedEventArgs e) { VM?.RemoveDomain(); }

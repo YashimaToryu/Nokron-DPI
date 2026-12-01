@@ -18,7 +18,7 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         DataContext = App.ViewModel;
         if (App.ViewModel != null)
             App.ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == "State") ApplyState(); };
-        Loaded += (_, _) => { ApplyState(); AnimateNebula(); };
+        Loaded += (_, _) => ApplyState();
     }
 
     private void Power_Click(object sender, RoutedEventArgs e)
@@ -36,56 +36,85 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         if (App.ViewModel != null) await App.ViewModel.AutoSelectSmartAsync();
     }
 
-    private void AnimateNebula()
+    private void SetLabel(System.Windows.Media.Brush brush)
     {
         try
         {
-            // медленное вращение облака
-            var spin = new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(90))
-            {
-                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
-            };
-            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(spin, 30);
-            NebulaSpin.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, spin);
-
-            // мерцание слоёв с разными фазами
-            AnimateLayer(NebulaLayer1, 1.0, 0.45, 2.3);
-            AnimateLayer(NebulaLayer2, 0.9, 0.35, 3.1);
-            AnimateLayer(NebulaLayer3, 0.8, 0.55, 4.2);
-
-            // «дыхание» ядра
-            var pulse = new System.Windows.Media.Animation.DoubleAnimation(18, 22, TimeSpan.FromSeconds(2.6))
-            {
-                AutoReverse = true,
-                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
-                EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut },
-            };
-            NebulaCore.BeginAnimation(System.Windows.FrameworkElement.WidthProperty, pulse);
-            NebulaCore.BeginAnimation(System.Windows.FrameworkElement.HeightProperty, pulse);
+            PowerLabel.Foreground = brush;
+            UpdateLabelText();
         }
         catch { }
     }
 
-    private static void AnimateLayer(System.Windows.FrameworkElement layer, double from, double to, double seconds)
+    /// <summary>Текст на кнопке зависит от состояния: Подключение / Подключение… / Подключено.</summary>
+    private void UpdateLabelText()
     {
-        var a = new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds))
+        var state = App.ViewModel?.State ?? Nokron.Services.DpiState.Stopped;
+        switch (state)
         {
-            AutoReverse = true,
-            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
-            EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut },
+            case Nokron.Services.DpiState.Starting:
+                PowerLabel.Text = "Подключение";
+                PowerSub.Text = "обход трафика…";
+                PowerSub.Opacity = 0.85;
+                break;
+            case Nokron.Services.DpiState.Running:
+                PowerLabel.Text = "Подключено";
+                PowerSub.Text = "трафик обходится";
+                PowerSub.Opacity = 0.9;
+                PowerSub.Foreground = (System.Windows.Media.Brush)FindResource("AccentSoftBrush");
+                break;
+            case Nokron.Services.DpiState.Error:
+                PowerLabel.Text = "Повторить";
+                PowerSub.Text = "обход не запустился";
+                PowerSub.Opacity = 0.9;
+                break;
+            default:
+                PowerLabel.Text = "Подключение";
+                PowerSub.Text = "обход трафика";
+                PowerSub.Opacity = 0.85;
+                PowerSub.Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush");
+                break;
+        }
+    }
+
+    private void Power_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var vm = App.ViewModel;
+        if (vm == null || vm.State != Nokron.Services.DpiState.Stopped) return;
+        PowerBg.Stroke = (System.Windows.Media.Brush)FindResource("AccentBrush");
+        PowerRim.Stroke = (System.Windows.Media.Brush)FindResource("AccentSoftBrush");
+    }
+
+    private void Power_Leave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        ApplyFrame();
+    }
+
+    /// <summary>Цвет обода под текущее состояние.</summary>
+    private void ApplyFrame()
+    {
+        var state = App.ViewModel?.State ?? Nokron.Services.DpiState.Stopped;
+        var stroke = state switch
+        {
+            Nokron.Services.DpiState.Running => (System.Windows.Media.Brush)FindResource("AccentSoftBrush"),
+            Nokron.Services.DpiState.Starting => (System.Windows.Media.Brush)FindResource("AccentBrush"),
+            Nokron.Services.DpiState.Error => (System.Windows.Media.Brush)FindResource("DangerBrush"),
+            _ => new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x36, 0x56)),
         };
-        System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(a, 30);
-        layer.BeginAnimation(System.Windows.FrameworkElement.OpacityProperty, a);
-    }
+        PowerBg.Stroke = stroke;
+        PowerRim.Stroke = state == Nokron.Services.DpiState.Stopped
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x45, 0x70))
+            : stroke;
 
-    private void SetNebula(System.Windows.Media.Brush brush)
-    {
-        try
+        if (state == Nokron.Services.DpiState.Running)
         {
-            NebulaCore.Fill = brush;
-            
+            PowerBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = System.Windows.Media.Color.FromRgb(0x9B, 0xB0, 0xFF),
+                BlurRadius = 42, ShadowDepth = 0, Opacity = 0.6,
+            };
         }
-        catch { }
+        else PowerBg.Effect = null;
     }
 
     private void ApplyState()
@@ -111,10 +140,12 @@ public partial class ConnectView : System.Windows.Controls.UserControl
             st.ScaleX = st.ScaleY = 1;
         }
 
+        ApplyFrame();
+
         switch (state)
         {
             case DpiState.Starting:
-                SetNebula((System.Windows.Media.Brush)FindResource("AccentBrush"));
+                SetLabel((System.Windows.Media.Brush)FindResource("AccentBrush"));
                 StatusHint.Text = "Устанавливаю соединение…";
                 var da = new DoubleAnimation(0, 0.9, TimeSpan.FromMilliseconds(700)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
                 PulseRing.BeginAnimation(OpacityProperty, da);
@@ -123,15 +154,15 @@ public partial class ConnectView : System.Windows.Controls.UserControl
                 st?.BeginAnimation(ScaleTransform.ScaleYProperty, sa);
                 break;
             case DpiState.Running:
-                SetNebula(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0D, 0x0F, 0x17)));
+                SetLabel((System.Windows.Media.Brush)FindResource("AccentSoftBrush"));
                 StatusHint.Text = "Трафик защищён, DPI обходится";
                 break;
             case DpiState.Error:
-                SetNebula((System.Windows.Media.Brush)FindResource("DangerBrush"));
+                SetLabel((System.Windows.Media.Brush)FindResource("DangerBrush"));
                 StatusHint.Text = "Не удалось запустить стратегию — смотрите журнал";
                 break;
             default:
-                SetNebula((System.Windows.Media.Brush)FindResource("TextSecondaryBrush"));
+                SetLabel((System.Windows.Media.Brush)FindResource("TextSecondaryBrush"));
                 StatusHint.Text = "Нажмите, чтобы включить обход DPI";
                 break;
         }

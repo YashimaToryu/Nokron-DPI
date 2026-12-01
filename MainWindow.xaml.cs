@@ -29,8 +29,12 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) =>
         {
             ApplyDarkTitleBar();
+            ApplyMicaState();
             RegisterHotkey();
         };
+
+        if (App.ViewModel != null)
+            App.ViewModel.MicaChanged += () => Dispatcher.BeginInvoke(new Action(ApplyMicaState));
         ApplyWindowBackground();
 
         if (App.ViewModel != null)
@@ -54,14 +58,24 @@ public partial class MainWindow : Window
             }
             if (!IsVisible) Show();
             UpdateSidebar();
+
+        // WMI-наблюдение за запуском игр: автоматически цепляет их UDP-порты
+        if (App.ViewModel?.AutoGameWatch == true)
+            App.ViewModel.StartGameWatcher();
         };
 
-        if (App.ViewModel != null && App.ViewModel.MinimizeToTray)
-            StateChanged += (_, _) =>
+        if (_tray != null)
+            _tray.NotifyClicked += kind =>
             {
-                if (WindowState == WindowState.Minimized && IsActive)
-                    Hide();
+                Show(); WindowState = WindowState.Normal; Activate();
+                Navigate(5);   // Инструменты = диагностика
+                if (kind == TrayService.Kind.Error && App.ViewModel != null)
+                    _ = App.ViewModel.RunDiagnosticsAsync();
             };
+
+        // Клик по кнопке в панели задач должен работать нативно (свернуть/развернуть),
+        // а не прятать окно в трей. Скрытие в трей остаётся только при закрытии окна крестиком.
+
 
         Closing += (_, e) =>
         {
@@ -155,6 +169,30 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    /// <summary>Mica: полупрозрачный фон окна (Windows 11). На старой Windows просто игнорируется.</summary>
+    public void ApplyMicaState()
+    {
+        try
+        {
+            var enabled = App.ViewModel?.MicaEnabled == true && MicaSupport.IsSupported;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            var applied = MicaSupport.Apply(hwnd, enabled);
+
+            if (applied && enabled)
+            {
+                Background = System.Windows.Media.Brushes.Transparent;
+                ContentRoot.Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(0xE0, 0x0D, 0x0F, 0x17));
+            }
+            else
+            {
+                Background = (System.Windows.Media.Brush)FindResource("BgBrush");
+                ContentRoot.Background = (System.Windows.Media.Brush)FindResource("BgBrush");
+            }
+        }
+        catch { }
+    }
+
     private void ApplyWindowBackground()
     {
         try
@@ -194,10 +232,12 @@ public partial class MainWindow : Window
         ViewConnect.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         ViewStrat.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ViewGames.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        ViewQos.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
-        ViewTools.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
-        ViewSettings.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
-        ViewLog.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
+        ViewStealth.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        ViewQos.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+        ViewTools.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        ViewSettings.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
+        ViewLog.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
+        ViewInfo.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSidebar();
     }
 
@@ -209,7 +249,7 @@ public partial class MainWindow : Window
 
     private void UpdateSidebar()
     {
-        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnQos, BtnTools, BtnSettings, BtnLog };
+        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnStealth, BtnQos, BtnTools, BtnSettings, BtnLog, BtnInfo };
         for (int i = 0; i < items.Length; i++)
             items[i].Style = (Style)FindResource(i == _currentIndex ? "SidebarItemActive" : "SidebarItem");
     }
