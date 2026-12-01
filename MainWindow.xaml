@@ -86,7 +86,7 @@
 
                 <StackPanel Grid.Row="2" Margin="22,0,22,18">
                     <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Nokron DPI v1.5.0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                    <TextBlock Text="Nokron DPI v1.5.1" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
                     <TextBlock x:Name="AdminStatus" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0"/>
                 </StackPanel>
             </Grid>
