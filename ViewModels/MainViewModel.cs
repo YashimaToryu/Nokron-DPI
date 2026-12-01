@@ -1704,6 +1704,31 @@ public class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            // если игра ещё не запущена — запускаем и ждём появления процесса и портов
+            var runningProcs = SteamLibrary.FindGameProcesses(SelectedGame);
+            var isRunning = runningProcs.Any(pr => { try { return !pr.HasExited; } finally { pr.Dispose(); } });
+            if (!isRunning && AutoLaunchGame)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] Игра не запущена, запускаю через Steam: {SelectedGame.Name}");
+                GamesStatus = $"Запускаю «{SelectedGame.Name}» и жду подключения к серверам…";
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    { FileName = SelectedGame.SteamUrl, UseShellExecute = true });
+                }
+                catch (Exception ex) { LogAdd("[ERR] автозапуск: " + ex.Message); }
+
+                for (int i = 0; i < 50; i++)
+                {
+                    await Task.Delay(3000);
+                    var procs = SteamLibrary.FindGameProcesses(SelectedGame);
+                    var ports = procs.SelectMany(pr => UdpPortCapture.GetUdpPortsByPid(pr.Id)).Distinct().ToList();
+                    foreach (var pr in procs) pr.Dispose();
+                    GamesStatus = $"Жду игру: {(i + 1) * 3} с, портов {ports.Count}…";
+                    if (ports.Count > 0) break;
+                }
+            }
+
             var captured = await AttachDynamicPortsAsync();
             GamesStatus = captured > 0
                 ? $"Проверяю {SelectedGame.Name}: захвачено портов {captured}, тестирую игру и Discord..."
@@ -2428,220 +2453,37 @@ public class MainViewModel : INotifyPropertyChanged
     /// игру (живые серверы процесса, иначе UDP через STUN + Steam), YouTube и Discord.
     /// Результат — матрица, из которой видно, что именно работает у каждой стратегии.
     /// </summary>
+    /// <summary>
+    /// «Подобрать под игру»: та же проверка, что и в оптимизации — ищем профиль,
+    /// при котором серверы игры реально отвечают. Кнопка нужна для привычного сценария.
+    /// </summary>
     public async Task PickForGameAsync()
     {
         if (IsGameTesting) return;
-        if (SelectedGame == null) { GamesStatus = "Сначала выберите игру из списка."; return; }
-
-        var game = SelectedGame;
+        if (SelectedGame == null)
+        {
+            GamesStatus = "Сначала выберите игру из списка.";
+            return;
+        }
 
         RefreshVpnState();
         if (VpnActive && !TestThroughVpn)
         {
-            GamesStatus = "Обнаружен VPN. Пока он включён, подбор стратегии бессмысленен: трафик идёт через туннель, " +
-                          "а не через nokron, и все стратегии покажут «всё работает». Отключите VPN " +
-                          "(или настройте в нём раздельное туннелирование для игры) и нажмите снова. " +
-                          "Прогнать тест всё равно можно — галочка «Тестировать через VPN» ниже.";
+            GamesStatus = "Обнаружен VPN: замеры бессмысленны, трафик идёт через туннель. Отключите VPN и повторите.";
             return;
         }
 
         IsGameTesting = true;
-        GameResults.Clear();
-        GameEndpoints.Clear();
         GameMatrix.Clear();
+        GameResults.Clear();
         GameSummary = string.Empty;
-        _gameCts = new CancellationTokenSource();
-        var ct = _gameCts.Token;
-
         try
         {
-            // 1. «добавляем что нужно»: игровой фильтр портов
-            if (GameFilterModeIndex != 1)
-            {
-                GameFilterModeIndex = 1;
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Для игры включён Game Filter (TCP и UDP 1024-65535).");
-                GameSummary = "Включён Game Filter (TCP и UDP 1024-65535).";
-            }
-
-            GamesStatus = $"Ищу серверы игры «{game.Name}»…";
-            await _svc.StopAsync();
-
-            // 2. если игра не запущена — предлагаем запустить (для точного замера нужны её серверы)
-            var procs = SteamLibrary.FindGameProcesses(game);
-            if (procs.Count == 0)
-            {
-                if (!AutoLaunchGame)
-                {
-                    GamesStatus = $"«{game.Name}» не запущена. Запустите игру (можно выйти в меню) и нажмите снова — " +
-                                  "тогда подбор будет идти по её реальным серверам.";
-                    return;
-                }
-                GamesStatus = $"«{game.Name}» не запущена — запускаю через Steam и жду подключения к серверам…";
-                LaunchGame();
-
-                var deadline = DateTime.Now.AddSeconds(180);
-                while (DateTime.Now < deadline)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    procs = SteamLibrary.FindGameProcesses(game);
-                    if (procs.Count > 0) break;
-                    await Task.Delay(3000, ct);
-                }
-            }
-
-            // 3. собираем точные адреса серверов: живые подключения игры, иначе — кэш прошлых запусков
-            var live = new List<TargetSpec>();
-            if (procs.Count > 0)
-            {
-                // держим окно до 60 с: игра успевает дойти до логина
-                var waitUntil = DateTime.Now.AddSeconds(60);
-                do
-                {
-                    ct.ThrowIfCancellationRequested();
-                    live = await GameProbe.LiveTargetsAsync(game);
-                    if (live.Count > 0) break;
-                    GamesStatus = "Игра запущена, жду её подключения к серверам (до 60 с)…";
-                    await Task.Delay(2500, ct);
-                } while (DateTime.Now < waitUntil);
-            }
-
-            if (live.Count > 0)
-            {
-                GameServerCache.Remember(game, live.Select(s => s.Host + ":" + s.Port));
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адреса серверов игры запомнены: {live.Count}.");
-            }
-            else
-            {
-                foreach (var cached in GameServerCache.Get(game))
-                {
-                    try { live.Add(TargetSpec.Parse(cached)); } catch { }
-                }
-                if (live.Count > 0)
-                    LogAdd($"[{DateTime.Now:HH:mm:ss}] Живых подключений нет — использую запомненные адреса ({live.Count}).");
-            }
-
-            foreach (var s in live) GameEndpoints.Add("TCP " + s.Host + ":" + s.Port);
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] «{game.Name}»: живых TCP-адресов серверов — {live.Count}." +
-                   (live.Count == 0 ? " Проверка игры пойдёт через UDP (STUN) и Steam." : ""));
-
-            // 4. матрица: каждая стратегия × (игра, YouTube, Discord)
-            await RefreshStrategiesAsync();
-            var names = Strategies.Select(s => s.FileName).ToList();
-            GamesStatus = $"Проверяю стратегии: {names.Count} шт. Это займёт ~{names.Count * 4} секунд. " +
-                          $"({GameServerCache.Describe(game)})";
-
-            for (int i = 0; i < names.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var name = names[i];
-                GameProgress = names.Count == 0 ? 0 : i * 100.0 / names.Count;
-                GamesStatus = $"Проверяю «{name}» ({i + 1} из {names.Count})…";
-
-                // если точных целей не было — во время теста игра могла подключиться, ловим адреса
-                if (live.Count == 0 && i > 0 && i % 4 == 0)
-                {
-                    var found = await GameProbe.LiveTargetsAsync(game);
-                    if (found.Count > 0)
-                    {
-                        live.AddRange(found.Where(f => live.All(x => x.Host != f.Host || x.Port != f.Port)));
-                        GameServerCache.Remember(game, found.Select(s => s.Host + ":" + s.Port));
-                        LogAdd($"[{DateTime.Now:HH:mm:ss}] Поймал живые адреса серверов: {found.Count}. Перепроверяю заново.");
-                        foreach (var f in found) GameEndpoints.Add("TCP " + f.Host + ":" + f.Port);
-                    }
-                }
-
-                var report = new GameStrategyReport { FileName = name };
-                var started = await _svc.StartAsync(name);
-                if (!started)
-                {
-                    report.Game = new CheckResult { Ok = false, Note = "стратегия не запустилась" };
-                    report.YouTube = new CheckResult { Ok = false };
-                    report.Discord = new CheckResult { Ok = false };
-                }
-                else
-                {
-                    await Task.Delay(1200, ct);
-                    var media = await GameProbe.MediaAsync();
-                    report.YouTube = media.Youtube;
-                    report.Discord = media.Discord;
-                    report.Game = await GameProbe.GameAsync(live, preferUdp: live.Count == 0);
-                }
-
-                await _svc.StopAsync();
-                GameMatrix.Add(report);
-                GameResults.Add(new CustomTargetResult
-                {
-                    FileName = name,
-                    Ok = report.Game.Ok,
-                    Ms = report.Game.Ms,
-                    Target = report.Verdict,
-                    Error = report.Game.Ok ? "" : report.Game.Note,
-                });
-                LogAdd($"[{DateTime.Now:HH:mm:ss}]   {name}: игра {report.GameText}, YouTube {report.YoutubeText}, Discord {report.DiscordText}");
-            }
-
-            GameProgress = 100;
-
-            // 5. выбор: приоритет — игра, затем медиа. Лучшая по очкам, при равенстве — быстрейшая по игре.
-            // Выбираем только профиль с ПОДТВЕРЖДЁННЫМ доступом к серверам игры.
-            // STUN (Partial) — это не игра, по нему стратегию не применяем.
-            var best = GameMatrix
-                .Where(r => r.Game.Ok)
-                .OrderByDescending(r => r.Score)
-                .ThenBy(r => r.Game.Ms)
-                .FirstOrDefault();
-
-            if (best == null)
-            {
-                var anyPartial = GameMatrix.Any(r => r.Game.Partial);
-                GamesStatus =
-                    (anyPartial
-                        ? "Серверы игры не обнаружены: виден только STUN, а это не игра. Профиль не применён."
-                        : "Ни одна стратегия не подтвердила доступ к серверам игры. Профиль не применён.")
-                    + " Запустите игру до главного меню (чтобы появились соединения с серверами) и повторите.";
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор отменён: подтверждённых серверов игры нет " +
-                       $"(частичных проверок: {GameMatrix.Count(r => r.Game.Partial)}).");
-                return;
-            }
-
-            SelectedStrategy = best.FileName;
-            await _svc.StartAsync(best.FileName);
-
-            var gameOk = GameMatrix.Count(r => r.Game.Ok);
-            var fullOk = GameMatrix.Count(r => r.Game.Ok && r.YouTube.Ok && r.Discord.Ok);
-
-            GameSummary = (VpnActive ? "⚠ ТЕСТ ЧЕРЕЗ VPN — результат не отражает работу стратегий. " : "") +
-                $"Игра: {(best.Game.Ok ? "подтверждена" : best.Game.Partial ? "UDP живой, серверы не проверены" : "не подтверждена")} · " +
-                $"YouTube: {(best.YouTube.Ok ? "работает" : "нет")} · Discord: {(best.Discord.Ok ? "работает" : "нет")}. " +
-                $"Стратегий с подтверждённой игрой: {gameOk} из {GameMatrix.Count}, со всем сразу: {fullOk}.";
-
-            GamesStatus = best.Game.Ok
-                ? $"Готово. Включена «{best.FileName}» — игра {best.GameText}, YouTube {best.YoutubeText}, Discord {best.DiscordText}."
-                : best.Game.Partial
-                    ? $"Включена «{best.FileName}»: UDP-путь живой (STUN), но серверы игры не проверены. " +
-                      "Для точного выбора запустите игру до меню/подключения к серверам и повторите."
-                    : $"Ни одна стратегия не подтвердила доступ к серверам игры. Медиа лучше всего работают с «{best.FileName}».";
-
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] Игра «{game.Name}»: выбрана «{best.FileName}» ({best.Verdict}).");
-            RecordHistory(best.FileName, best.Game.Ok, "подбор под " + game.Name);
+            await OptimizeGameAsync();
         }
-        catch (OperationCanceledException)
-        {
-            GamesStatus = "Подбор под игру отменён.";
-            await _svc.StopAsync();
-        }
-        catch (Exception ex)
-        {
-            GamesStatus = "Ошибка подбора под игру: " + ex.Message;
-            LogAdd($"[ERR] Игра: {ex}");
-        }
-        finally
-        {
-            _gameCts?.Dispose();
-            _gameCts = null;
-            IsGameTesting = false;
-        }
+        finally { IsGameTesting = false; }
     }
+
 
     public void CancelGameTest()
     {

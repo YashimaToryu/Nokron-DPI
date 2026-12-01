@@ -87,6 +87,34 @@ public static class SteamLibrary
         return result;
     }
 
+    /// <summary>Приложения Steam, которые не являются играми и не должны попадать в список.</summary>
+    private static readonly HashSet<int> NonGameAppIds = new()
+    {
+        228980,   // Steamworks Common Redistributables
+        431960,   // Wallpaper Engine
+        404790,   // Godot Engine
+        250820,   // SteamVR
+        1391110,  // Steam Linux Runtime
+        1070560,  // Steam Linux Runtime - Soldier
+        1628350,  // Steam Linux Runtime - Sniper
+        365670,   // Blender
+    };
+
+    private static readonly string[] NonGameNameParts =
+    {
+        "steamworks common", "wallpaper engine", "godot engine", "steamvr", "linux runtime",
+        "redistributable", "dedicated server", "soundtrack", "blender", "proton",
+        "steam audio", "sdk", "tool",
+    };
+
+    private static bool IsNotAGame(int appId, string name)
+    {
+        if (NonGameAppIds.Contains(appId)) return true;
+        foreach (var part in NonGameNameParts)
+            if (name.Contains(part, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     public static List<GameEntry> GetInstalledGames()
     {
         var games = new List<GameEntry>();
@@ -110,7 +138,7 @@ public static class SteamLibrary
                     if (!int.TryParse(appId, out var id)) continue;
 
                     var install = string.IsNullOrWhiteSpace(dir) ? string.Empty : Path.Combine(appsDir, "common", dir);
-                    if (name.Contains("Steamworks Common", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (IsNotAGame(id, name)) continue;
                     games.Add(new GameEntry { AppId = id, Name = name, InstallDir = install, LibraryPath = lib });
                 }
                 catch { }
