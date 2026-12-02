@@ -23,6 +23,8 @@ public partial class GamesView : System.Windows.Controls.UserControl
         if (App.ViewModel != null) await App.ViewModel.OptimizeGameAsync();
     }
 
+    private async void Combo_Click(object sender, RoutedEventArgs e) { if (App.ViewModel != null) await App.ViewModel.ComboSelectAsync(); }
+
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (App.ViewModel != null) await App.ViewModel.ScanGamesAsync();

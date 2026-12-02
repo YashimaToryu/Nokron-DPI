@@ -261,12 +261,11 @@ public partial class MainWindow : Window
         ViewStrat.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ViewGames.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         ViewStealth.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
-        ViewPrivacy.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
-        ViewQos.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
-        ViewTools.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
-        ViewSettings.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
-        ViewLog.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
-        ViewInfo.Visibility = index == 9 ? Visibility.Visible : Visibility.Collapsed;
+        ViewQos.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+        ViewTools.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        ViewSettings.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
+        ViewLog.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
+        ViewInfo.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSidebar();
     }
 
@@ -278,7 +277,7 @@ public partial class MainWindow : Window
 
     private void UpdateSidebar()
     {
-        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnStealth, BtnPrivacy, BtnQos, BtnTools, BtnSettings, BtnLog, BtnInfo };
+        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnStealth, BtnQos, BtnTools, BtnSettings, BtnLog, BtnInfo };
         for (int i = 0; i < items.Length; i++)
             items[i].Style = (Style)FindResource(i == _currentIndex ? "SidebarItemActive" : "SidebarItem");
     }

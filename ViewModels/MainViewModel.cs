@@ -1936,6 +1936,103 @@ public class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Подбор по классам: отдельно ищем лучшую тактику для игры (проверка ответами
+    /// серверов) и отдельно — для голоса (ответы голосовых серверов Discord или,
+    /// если голос не активен, берём узкий диапазон). Затем собираем один профиль
+    /// из двух победителей: КОМБО.
+    /// </summary>
+    public async Task ComboSelectAsync()
+    {
+        if (GamesBusy) return;
+        GamesBusy = true;
+        var report = new StringBuilder();
+        try
+        {
+            if (SelectedGame == null) { GamesStatus = "Сначала выберите игру."; return; }
+
+            var captured = await AttachDynamicPortsAsync();
+            var gamePorts = UdpPortCapture.GetGameUdpPorts(SelectedGame, m => LogAdd($"[{DateTime.Now:HH:mm:ss}] {m}"));
+            var liveTargets = await GameProbe.LiveTargetsAsync(SelectedGame);
+            var servers = await DiscoverGameUdpAsync(gamePorts, 8);
+            var keys = servers.Where(s => s.Sent > 0).Select(s => $"{s.Address}:{s.Port}").ToHashSet();
+
+            // ---- класс «игра» ----
+            var gameCandidates = new (string Name, string Mode)[]
+            {
+                (DpiService.BuiltinDynamicStrategyName, "dynamic"),
+                (DpiService.BuiltinEosStrategyName, "eos"),
+                (DpiService.BuiltinAllInOneStrategyName, "allinone"),
+                (DpiService.BuiltinCascadeStrategyName, "cascade"),
+            };
+
+            string? bestGame = null;
+            var bestGameOk = false;
+            foreach (var (name, mode) in gameCandidates)
+            {
+                if (!await _svc.StartAsync(name)) { report.AppendLine($"{name}: не запустилась"); continue; }
+                await Task.Delay(600);
+
+                var ok = false;
+                string detail;
+                if (keys.Count > 0)
+                {
+                    var v = await VerifyGameUdpAsync(gamePorts, keys, 6);
+                    ok = v.Ok;
+                    detail = v.Text;
+                }
+                else
+                {
+                    var g = await GameProbe.GameAsync(liveTargets, true);
+                    ok = g.Ok;
+                    detail = ok ? "TCP-серверы ответили" : "нет данных";
+                }
+
+                report.AppendLine($"игра / {name}: {(ok ? "✓ " : "—")} {detail}");
+                await _svc.StopAsync();
+                await Task.Delay(500);
+
+                if (ok && !bestGameOk) { bestGame = mode; bestGameOk = true; }
+            }
+
+            // ---- класс «голос» ----
+            var voiceCandidates = new (string Name, string Mode)[]
+            {
+                (DpiService.BuiltinDiscordStrategyName, "narrow"),
+                (DpiService.BuiltinAllInOneStrategyName, "wide"),
+                (DpiService.BuiltinDynamicStrategyName, "narrow"),
+            };
+
+            string? bestVoice = null;
+            var bestVoiceOk = false;
+            foreach (var (name, mode) in voiceCandidates)
+            {
+                if (!await _svc.StartAsync(name)) { report.AppendLine($"{name}: не запустилась"); continue; }
+                await Task.Delay(600);
+                var media = await GameProbe.MediaAsync();
+                report.AppendLine($"голос / {name}: {(media.Discord.Ok ? "✓ сайт Discord" : "—")}");
+                await _svc.StopAsync();
+                await Task.Delay(400);
+                if (media.Discord.Ok && !bestVoiceOk) { bestVoice = mode; bestVoiceOk = true; }
+            }
+
+            GamesResults = report.ToString();
+
+            _svc.ComboGameMode = bestGame ?? "dynamic";
+            _svc.ComboVoiceMode = bestVoice ?? "narrow";
+            SelectedStrategy = DpiService.BuiltinComboStrategyName;
+            var started = await _svc.StartAsync(SelectedStrategy);
+
+            GamesStatus = started
+                ? $"Собран КОМБО-профиль: игра — {_svc.ComboGameMode}, голос — {_svc.ComboVoiceMode}."
+                : "Не удалось запустить КОМБО-профиль, осталась прежняя стратегия.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] КОМБО: игра={_svc.ComboGameMode}, голос={_svc.ComboVoiceMode}, запущен={started}");
+            RecordHistory(DpiService.BuiltinComboStrategyName, started, "combo: " + SelectedGame.Name);
+        }
+        catch (Exception ex) { GamesStatus = "Ошибка комбо-подбора: " + ex.Message; }
+        finally { GamesBusy = false; }
+    }
+
+    /// <summary>
     /// Оптимизация под текущую игру. Проверяем не только задержку, но и то,
     /// что одновременно работают игра и голос Discord. Иначе профиль не выбираем.
     /// </summary>

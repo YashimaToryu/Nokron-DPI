@@ -60,6 +60,7 @@ public class DpiService
     public const string BuiltinTwitchStrategyName = "TWITCH";
     public const string BuiltinNetflixStrategyName = "NETFLIX";
     public const string BuiltinCascadeStrategyName = "КАСКАД (YouTube + Discord + игры + сайты)";
+    public const string BuiltinComboStrategyName = "КОМБО (игра + голос)";
 
     /// <summary>Подобранный TTL для фейковых пакетов (0 — не задавать).</summary>
     public int BestTtl { get; set; }
@@ -76,6 +77,11 @@ public class DpiService
         {
             Name = BuiltinPlayStrategyName,
             Description = "Служебный профиль для автоподбора TTL: одиночный fake на TLS без дробления."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinComboStrategyName,
+            Description = "Собран из победителей по классам: игровой секции и голосовой секции. Ставится после подбора, когда лучшая для игры и лучшая для голоса стратегии — разные."
         },
         new BuiltinStrategy
         {
@@ -243,6 +249,7 @@ public class DpiService
                               : strategyName == BuiltinSafeStrategyName ? BuildSafeStrategyArgs()
                               : strategyName == BuiltinDynamicStrategyName ? BuildDynamicGameArgs()
                               : strategyName == BuiltinPlayStrategyName ? BuildTtlProbeArgs()
+                              : strategyName == BuiltinComboStrategyName ? BuildComboArgs()
                               : strategyName == BuiltinCascadeStrategyName ? BuildCascadeArgs()
                               : strategyName == BuiltinYouTubeStrategyName ? BuildYouTubeArgs()
                               : strategyName == BuiltinDiscordStrategyName ? BuildDiscordArgs()
@@ -411,6 +418,69 @@ public class DpiService
         // 4) TCP: Discord, YouTube, сайты
         sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
                   "--dpi-desync-fake-tls-mod=rnd,sni=" + FakeSniDonor);
+
+        return sb.ToString();
+    }
+
+    /// <summary>Какие тактики выбраны для классов трафика (заполняет подбор).</summary>
+    public string ComboGameMode { get; set; } = "dynamic";   // dynamic | eos | allinone | cascade
+    public string ComboVoiceMode { get; set; } = "narrow";   // narrow | wide | off
+
+    /// <summary>
+    /// Комбинированный профиль: собирается из тактики для игры и тактики для голоса.
+    /// Это то, чего не может одна стратегия: у игры и голоса разные требования.
+    /// </summary>
+    public string BuildComboArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+        var gamePorts = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "27015-27050,30000-30100" : DynamicUdpPorts;
+
+        var wfUdp = "443,3478-3481";
+        if (ComboVoiceMode == "narrow") wfUdp += ",50000-50100";
+        else if (ComboVoiceMode == "wide") wfUdp += ",50000-50100,50101-50999";
+        wfUdp += "," + gamePorts;
+
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=" + wfUdp + " ");
+
+        // 1) голос
+        if (ComboVoiceMode != "off")
+        {
+            var voicePorts = ComboVoiceMode == "wide" ? "50000-50999" : "50000-50100";
+            sb.Append($"--filter-udp={voicePorts} --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=4 " +
+                      $"--dpi-desync-fake-discord=\"{bin}ACTIVE_DISCORD_UDP.bin\" --new ");
+        }
+
+        // 2) игра — секция зависит от победителя по классу «игра»
+        switch (ComboGameMode)
+        {
+            case "eos":
+                sb.Append($"--filter-udp={gamePorts} --dpi-desync=fake --dpi-desync-repeats=8 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+                break;
+            case "allinone":
+                sb.Append($"--filter-udp={gamePorts} --dpi-desync=fake --dpi-desync-repeats=6 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+                sb.Append("--filter-udp=3478-3481 --dpi-desync=fake --dpi-desync-repeats=3 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}stun.bin\" --new ");
+                break;
+            case "cascade":
+                sb.Append($"--filter-udp={gamePorts} --dpi-desync=fake --dpi-desync-repeats=5 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+                sb.Append("--filter-udp=3478-3481 --dpi-desync=fake --dpi-desync-repeats=3 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}stun.bin\" --new ");
+                break;
+            default:
+                sb.Append($"--filter-udp={gamePorts} --dpi-desync=fake --dpi-desync-repeats=5 " +
+                          $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+                break;
+        }
+
+        // 3) остальной TLS
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --dpi-desync-fake-tls-mod=rnd,dupsid" + TtlArg());
 
         return sb.ToString();
     }

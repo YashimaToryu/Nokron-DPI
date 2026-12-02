@@ -49,40 +49,34 @@
                     <Button x:Name="BtnStealth" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="3">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
-                            <TextBlock Text="Невидимость" VerticalAlignment="Center"/>
+                            <TextBlock Text="Защита" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnPrivacy" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="4">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
-                            <TextBlock Text="Приватность" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="BtnQos" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="5">
+                    <Button x:Name="BtnQos" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="4">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Приоритет" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnTools" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="6">
+                    <Button x:Name="BtnTools" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="5">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Инструменты" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnSettings" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="7">
+                    <Button x:Name="BtnSettings" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="6">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Настройки" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnLog" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="8">
+                    <Button x:Name="BtnLog" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="7">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7C3;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Журнал" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnInfo" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="9">
+                    <Button x:Name="BtnInfo" Style="{StaticResource SidebarItem}" Click="Nav_Click" Tag="8">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="18" Width="26" VerticalAlignment="Center"/>
                             <TextBlock Text="Информация" VerticalAlignment="Center"/>
@@ -123,8 +117,14 @@
                 <v:ConnectView x:Name="ViewConnect"/>
                 <v:StrategiesView x:Name="ViewStrat" Visibility="Collapsed"/>
                 <v:GamesView x:Name="ViewGames" Visibility="Collapsed"/>
-                <v:StealthView x:Name="ViewStealth" Visibility="Collapsed"/>
-                <v:PrivacyView x:Name="ViewPrivacy" Visibility="Collapsed"/>
+                <TabControl x:Name="ViewStealth" Visibility="Collapsed" Background="Transparent" BorderThickness="0">
+                    <TabItem Header="Невидимость">
+                        <v:StealthView/>
+                    </TabItem>
+                    <TabItem Header="Приватность">
+                        <v:PrivacyView/>
+                    </TabItem>
+                </TabControl>
                 <v:QosView x:Name="ViewQos" Visibility="Collapsed"/>
                 <v:ToolsView x:Name="ViewTools" Visibility="Collapsed"/>
                 <v:SettingsView x:Name="ViewSettings" Visibility="Collapsed"/>

@@ -633,7 +633,7 @@ public partial class App : System.Windows.Application
                 W("WindowTitle=" + wnd.Title);
                 W("IsAdmin=" + ViewModel!.IsAdmin);
                 W("AdminBanner=" + wnd.AdminBanner.Visibility);
-                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) + " games=" + (wnd.ViewGames != null) + " stealth=" + (wnd.ViewStealth != null) + " privacy=" + (wnd.ViewPrivacy != null) + " qos=" + (wnd.ViewQos != null) + " tools=" + (wnd.ViewTools != null) + " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
+                W("Views: connect=" + (wnd.ViewConnect != null) + " strategies=" + (wnd.ViewStrat != null) + " games=" + (wnd.ViewGames != null) + " stealth=" + (wnd.ViewStealth != null) + " privacyTab=" + (wnd.ViewStealth != null) + " qos=" + (wnd.ViewQos != null) + " tools=" + (wnd.ViewTools != null) + " settings=" + (wnd.ViewSettings != null) + " log=" + (wnd.ViewLog != null));
                 W("Connect visible=" + wnd.ViewConnect.Visibility);
                 W("Strategies count in VM=" + ViewModel!.Strategies.Count);
                 W("SelectedStrategy=" + ViewModel!.SelectedStrategy);

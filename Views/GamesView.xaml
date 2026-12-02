@@ -82,6 +82,8 @@
                         <CheckBox Content="Ловить запуск игр автоматически" IsChecked="{Binding AutoGameWatch}" VerticalAlignment="Center" Margin="16,0,0,0"/>
                         <Button Content="Оптимизировать игру и Discord" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0"
                                 Click="OptimizeGame_Click" IsEnabled="{Binding GamesEnabled}"/>
+                        <Button Content="Комбо-подбор (игра + голос)" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                Click="Combo_Click" IsEnabled="{Binding GamesEnabled}"/>
                     </StackPanel>
                     <TextBlock Text="{Binding SafeModeHint}" FontSize="11" Foreground="#C9B79A" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
