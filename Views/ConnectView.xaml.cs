@@ -21,6 +21,11 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         Loaded += (_, _) => ApplyState();
     }
 
+    private void Amnezia_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        App.ViewModel?.AmneziaToggle();
+    }
+
     private async void Warp_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (App.ViewModel != null) await App.ViewModel.WarpToggleAsync();
@@ -135,6 +140,8 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         var vm = App.ViewModel;
         if (vm == null) return;
         var state = vm.State;
+        ApplyWarpFrame();
+        ApplyAmneziaFrame();
         var key = state.ToString();
         if (key == _pulseKey) return;
         _pulseKey = key;
@@ -175,4 +182,93 @@ public partial class ConnectView : System.Windows.Controls.UserControl
                 break;
         }
     }
+
+    // ---------- WARP: наведение и активное состояние ----------
+    private void Warp_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (App.ViewModel == null || App.ViewModel.WarpConnected) return;
+        WarpBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF6, 0x82, 0x1F));
+        WarpRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xB0, 0x67));
+    }
+
+    private void Warp_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyWarpFrame();
+
+    private void ApplyWarpFrame()
+    {
+        if (App.ViewModel == null) return;
+        var connected = App.ViewModel.WarpConnected;
+        WarpBg.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xB0, 0x67))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x7A, 0x4A, 0x1C));
+        WarpRim.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xB0, 0x67))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8A, 0x5A, 0x20));
+
+        if (connected)
+        {
+            WarpBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF6, 0x82, 0x1F));
+            WarpBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = System.Windows.Media.Color.FromRgb(0xF6, 0x82, 0x1F),
+                BlurRadius = 40, ShadowDepth = 0, Opacity = 0.65,
+            };
+        }
+        else
+        {
+            WarpBg.Fill = new System.Windows.Media.RadialGradientBrush
+            {
+                GradientStops =
+                {
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x3A, 0x25, 0x13), 0),
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x1A, 0x12, 0x08), 1),
+                }
+            };
+            WarpBg.Effect = null;
+        }
+    }
+
+    // ---------- Amnezia: наведение и активное состояние ----------
+    private void Amnezia_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (App.ViewModel == null || App.ViewModel.AmneziaConnected) return;
+        AmneziaBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5C, 0x6B, 0xFF));
+        AmneziaRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF));
+    }
+
+    private void Amnezia_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyAmneziaFrame();
+
+    private void ApplyAmneziaFrame()
+    {
+        if (App.ViewModel == null) return;
+        var connected = App.ViewModel.AmneziaConnected;
+        AmneziaBg.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE));
+        AmneziaRim.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x46, 0x56, 0xC9));
+
+        if (connected)
+        {
+            AmneziaBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE));
+            AmneziaBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE),
+                BlurRadius = 40, ShadowDepth = 0, Opacity = 0.7,
+            };
+        }
+        else
+        {
+            AmneziaBg.Fill = new System.Windows.Media.RadialGradientBrush
+            {
+                GradientStops =
+                {
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x1B, 0x1F, 0x3A), 0),
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x0D, 0x0F, 0x1E), 1),
+                }
+            };
+            AmneziaBg.Effect = null;
+        }
+    }
+
 }

@@ -1937,6 +1937,57 @@ public class MainViewModel : INotifyPropertyChanged
         return ports.Count;
     }
 
+    // ====== Amnezia VPN ======
+    private readonly AmneziaService _amnezia = new();
+    private string _amneziaStatus = "проверяю…";
+    public string AmneziaStatus
+    {
+        get => _amneziaStatus;
+        set
+        {
+            _amneziaStatus = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AmneziaConnected));
+            OnPropertyChanged(nameof(AmneziaButtonText));
+            OnPropertyChanged(nameof(AmneziaButtonTip));
+        }
+    }
+
+    public bool AmneziaConnected => _amnezia.IsConnected();
+    public string AmneziaButtonText => AmneziaConnected ? "AMNEZIA" : "AMNEZIA";
+    public string AmneziaButtonTip => AmneziaConnected
+        ? "Amnezia активна. Нажмите, чтобы открыть клиент и отключиться"
+        : "Нажмите, чтобы открыть клиент Amnezia и выбрать локацию";
+
+    public async Task RefreshAmneziaAsync()
+    {
+        try
+        {
+            AmneziaStatus = _amnezia.Installed
+                ? _amnezia.StatusText()
+                : "Amnezia VPN не установлен";
+        }
+        catch { AmneziaStatus = "не удалось проверить Amnezia"; }
+    }
+
+    /// <summary>
+    /// Клик по кругу: открывает клиент Amnezia (сам клиент подключает последнюю
+    /// локацию и показывает окно выбора сервера).
+    /// </summary>
+    public void AmneziaToggle()
+    {
+        if (!_amnezia.Installed)
+        {
+            AmneziaStatus = "Amnezia VPN не установлен: установите с сайта amnezia.org";
+            return;
+        }
+
+        _amnezia.Log = LogAdd;
+        _amnezia.Launch();
+        AmneziaStatus = "Клиент Amnezia открыт: выберите локацию и нажмите подключить.";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Amnezia: открыт клиент (статус до клика: {(AmneziaConnected ? "включён" : "выключен")}).");
+    }
+
     // ====== Cloudflare WARP ======
     private readonly WarpService _warp = new();
     private string _warpStatus = "состояние не проверялось";
@@ -1988,11 +2039,55 @@ public class MainViewModel : INotifyPropertyChanged
         try
         {
             _warp.Log = LogAdd;
+            if (!_warp.Installed) { WarpStatus = "Cloudflare WARP не установлен"; return; }
+
+            // 1. регистрация: если клиент ещё не в сети Cloudflare, поднимаем обход только для WARP
+            if (await _warp.NeedsRegistrationAsync())
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP не зарегистрирован: поднимаю обход для доменов Cloudflare.");
+                WarpStatus = "Регистрирую WARP: нужен временный обход…";
+                await _svc.StopAsync();
+                var bp = await _svc.StartWarpBypassAsync();
+                if (!bp)
+                {
+                    WarpStatus = "✖ Не удалось поднять обход для регистрации WARP. Смотрите журнал.";
+                    return;
+                }
+
+                var (regOk, regMsg) = await _warp.RegisterAsync();
+                if (!regOk)
+                {
+                    WarpStatus = "✖ " + regMsg + " Обход оставлен включённым — попробуйте ещё раз.";
+                    return;
+                }
+            }
+
+            // 2. подключение
             var (ok, msg) = await _warp.ConnectAsync();
-            WarpStatus = (ok ? "✔ " : "✖ ") + msg;
-            await Task.Delay(1500);
-            await RefreshWarpAsync();
+            if (!ok) { WarpStatus = "✖ " + msg; return; }
+            WarpStatus = "WARP подключается… проверяю связь";
+            await Task.Delay(9000);
+
+            // 3. проверка связи: если интернета нет — откат, чтобы не оставить без сети
+            if (!await _warp.HasInternetAsync())
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP: связь не прошла после подключения — отключаю автоматически.");
+                await _warp.DisconnectAsync();
+                WarpStatus = "✖ WARP не смог установить туннель на этом подключении — отключён автоматически. " +
+                             "Обход продолжает работать.";
+                return;
+            }
+
+            // 4. связь есть: останавливаем наш обход — два перехвата конфликтуют
+            if (State == DpiState.Running || State == DpiState.Starting)
+            {
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP подключён: останавливаю обход (конфликт двух перехватов).");
+                await _svc.StopAsync();
+            }
+            WarpStatus = "✔ WARP подключён. Обход остановлен: они не могут работать одновременно.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP работает, обход остановлен.");
         }
+        catch (Exception ex) { WarpStatus = "Ошибка WARP: " + ex.Message; }
         finally { _warpBusy = false; OnPropertyChanged(nameof(WarpEnabled)); }
     }
 
@@ -2004,7 +2099,7 @@ public class MainViewModel : INotifyPropertyChanged
         {
             _warp.Log = LogAdd;
             var (ok, msg) = await _warp.DisconnectAsync();
-            WarpStatus = (ok ? "✔ " : "✖ ") + msg;
+            WarpStatus = (ok ? "✔ " : "✖ ") + msg + " Включите обход кнопкой «Подключение».";
             await Task.Delay(1200);
             await RefreshWarpAsync();
         }

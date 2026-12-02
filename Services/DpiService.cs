@@ -485,6 +485,82 @@ public class DpiService
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Временный обход только для доменов Cloudflare WARP (регистрация и туннель).
+    /// Нужен, когда API Cloudflare заблокирован: без него warp-cli не может
+    /// зарегистрировать клиент. Обычный трафик не затрагивается.
+    /// </summary>
+    public async Task<bool> StartWarpBypassAsync()
+    {
+        try
+        {
+            var lists = ListsDir.TrimEnd('\\') + "\\";
+            var warp = Path.Combine(ListsDir, "list-warp.txt");
+            if (!File.Exists(warp)) return false;
+
+            var args = "--wf-tcp=443 " +
+                       $"--filter-tcp=443 --hostlist=\"{warp}\" " +
+                       "--dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
+                       "--dpi-desync-split-seqovl=568 --dpi-desync-fooling=ts --dpi-desync-repeats=8";
+
+            await StopAsync();
+            State = DpiState.Starting; RaiseState(State);
+            _intentionalStop = false;
+            LastError = string.Empty;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = Path.Combine(BaseDir, "winws.exe"),
+                Arguments = args,
+                WorkingDirectory = BaseDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            _proc.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data)) Log("[warp] " + e.Data.Trim());
+            };
+            _proc.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data)) Log("[warp] " + e.Data.Trim());
+            };
+            _proc.Exited += (_, _) =>
+            {
+                if (State == DpiState.Running || State == DpiState.Starting)
+                {
+                    State = DpiState.Stopped; RaiseState(State);
+                    Log($"[{DateTime.Now:HH:mm:ss}] Процесс завершился.");
+                }
+            };
+
+            if (!_proc.Start()) throw new Exception("не удалось запустить");
+            _proc.BeginOutputReadLine();
+            _proc.BeginErrorReadLine();
+            await Task.Delay(1800);
+
+            if (_proc.HasExited)
+            {
+                State = DpiState.Error; RaiseState(State);
+                LastError = $"движок завершился сразу (код {_proc.ExitCode})";
+                return false;
+            }
+
+            State = DpiState.Running; RaiseState(State);
+            Log($"[{DateTime.Now:HH:mm:ss}] Обход для WARP запущен (только домены Cloudflare).");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            State = DpiState.Error; RaiseState(State);
+            return false;
+        }
+    }
+
     /// <summary>Только fake с выбранным TTL: используется при подборе TTL.</summary>
     public string BuildTtlProbeArgs()
     {

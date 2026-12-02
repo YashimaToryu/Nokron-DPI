@@ -3,79 +3,91 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Grid Width="200" Height="200" HorizontalAlignment="Center">
-                <Ellipse x:Name="PulseRing" Width="200" Height="200" Stroke="{StaticResource AccentBrush}"
-                         StrokeThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform>
-                        <ScaleTransform ScaleX="1" ScaleY="1"/>
-                    </Ellipse.RenderTransform>
-                </Ellipse>
+            <!-- Три одинаковых круга: обход, WARP, Amnezia. Одинаковый размер и стиль. -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <!-- 1. Обход -->
+                <Grid Width="140" Height="140">
+                    <Ellipse x:Name="PulseRing" Width="140" Height="140" Stroke="{StaticResource AccentBrush}"
+                             StrokeThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Grid x:Name="PowerBtn" Width="135" Height="135" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Background="Transparent" Cursor="Hand"
+                          MouseLeftButtonUp="Power_Click" MouseEnter="Power_Enter" MouseLeave="Power_Leave">
+                        <Ellipse x:Name="PowerBg" StrokeThickness="2" Stroke="#2C3656">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#171D33" Offset="0"/>
+                                    <GradientStop Color="#0C1020" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Ellipse x:Name="PowerRim" Stroke="#3A4570" StrokeThickness="1" Opacity="0.9" Margin="6"/>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock x:Name="PowerLabel" Text="Подключение" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="PowerSub" Text="обход трафика" FontSize="10" Opacity="0.85"
+                                       Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
 
-                <!-- Круг: обычный Grid без Button/Border-шаблонов, чтобы Windows
-                     никогда не рисовала прямоугольник фокуса. -->
-                <Grid x:Name="PowerBtn" Width="180" Height="180" HorizontalAlignment="Center" VerticalAlignment="Center"
-                      Background="Transparent" Cursor="Hand"
-                      MouseLeftButtonUp="Power_Click" MouseEnter="Power_Enter" MouseLeave="Power_Leave">
-                    <Ellipse x:Name="PowerBg" StrokeThickness="2" Stroke="#2C3656">
+                <!-- 2. WARP (Cloudflare): фирменный оранжевый, при активном заливка и свечение -->
+                <Grid Width="140" Height="140" VerticalAlignment="Center" Margin="14,0,0,0"
+                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Warp_Click"
+                      MouseEnter="Warp_Enter" MouseLeave="Warp_Leave"
+                      ToolTip="{Binding WarpButtonTip}">
+                    <Ellipse x:Name="WarpBg" StrokeThickness="2" Stroke="#7A4A1C">
                         <Ellipse.Fill>
                             <RadialGradientBrush>
-                                <GradientStop Color="#171D33" Offset="0"/>
-                                <GradientStop Color="#0C1020" Offset="1"/>
+                                <GradientStop Color="#3A2513" Offset="0"/>
+                                <GradientStop Color="#1A1208" Offset="1"/>
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                     </Ellipse>
-                    <Ellipse x:Name="PowerRim" Stroke="#3A4570" StrokeThickness="1" Opacity="0.9" Margin="7"/>
+                    <Ellipse x:Name="WarpRim" Stroke="#8A5A20" StrokeThickness="1" Opacity="0.9" Margin="6"/>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock x:Name="PowerLabel" Text="Подключение" FontSize="18" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="PowerSub" Text="обход трафика" FontSize="11" Opacity="0.85"
-                                   Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding WarpButtonText}" FontSize="15" FontWeight="Bold"
+                                   HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Cloudflare" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                   Foreground="{StaticResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </Grid>
-            </Grid>
+
+                <!-- 3. Amnezia VPN: фирменный сине-фиолетовый -->
+                <Grid Width="140" Height="140" VerticalAlignment="Center" Margin="14,0,0,0"
+                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Amnezia_Click"
+                      MouseEnter="Amnezia_Enter" MouseLeave="Amnezia_Leave"
+                      ToolTip="{Binding AmneziaButtonTip}">
+                    <Ellipse x:Name="AmneziaBg" StrokeThickness="2" Stroke="#3D5AFE">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#1B1F3A" Offset="0"/>
+                                <GradientStop Color="#0D0F1E" Offset="1"/>
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse x:Name="AmneziaRim" Stroke="#4656C9" StrokeThickness="1" Opacity="0.9" Margin="6"/>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock Text="AMNEZIA" FontSize="15" FontWeight="Bold"
+                                   HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="VPN" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
 
             <TextBlock x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="22" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
 
-            <!-- WARP на главном экране -->
-            <!-- Круглая кнопка WARP, как в приложении Cloudflare -->
-            <Grid Width="112" Height="112" HorizontalAlignment="Center" Margin="0,14,0,0"
-                  Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Warp_Click"
-                  ToolTip="{Binding WarpButtonTip}">
-                <Ellipse StrokeThickness="2">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse">
-                            <Setter Property="Stroke" Value="#7A4A1C"/>
-                            <Setter Property="Fill">
-                                <Setter.Value>
-                                    <RadialGradientBrush>
-                                        <GradientStop Color="#3A2513" Offset="0"/>
-                                        <GradientStop Color="#1A1208" Offset="1"/>
-                                    </RadialGradientBrush>
-                                </Setter.Value>
-                            </Setter>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding WarpConnected}" Value="True">
-                                    <Setter Property="Stroke" Value="#FFB067"/>
-                                    <Setter Property="Fill">
-                                        <Setter.Value>
-                                            <SolidColorBrush Color="#F6821F"/>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <TextBlock Text="{Binding WarpButtonText}" FontSize="14" FontWeight="Bold"
-                               HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Cloudflare" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0"
-                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                </StackPanel>
-            </Grid>
-            <TextBlock Text="{Binding WarpStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,4,0,0"
-                       Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+            <StackPanel Margin="0,8,0,0">
+                <TextBlock Text="{Binding WarpStatus}" HorizontalAlignment="Center" FontSize="10"
+                           Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding AmneziaStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,2,0,0"
+                           Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
 
             <CheckBox x:Name="CascadeChk" Content="Каскадный обход (разные правила для сервисов)"
                       IsChecked="{Binding CascadeEnabled}" HorizontalAlignment="Center" Margin="0,10,0,0"
