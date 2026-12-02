@@ -37,6 +37,10 @@
             <TextBlock x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="22" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
 
+            <CheckBox x:Name="CascadeChk" Content="Каскадный обход (разные правила для сервисов)"
+                      IsChecked="{Binding CascadeEnabled}" HorizontalAlignment="Center" Margin="0,10,0,0"
+                      ToolTip="Один запуск движка, но разные правила для разных сервисов: YouTube, голос Discord, порты игры и обычные сайты обрабатываются по отдельности. Если выключить, применяется одна стратегия ко всему трафику."/>
+
             <TextBlock x:Name="StatusHint" Text="Нажмите, чтобы включить обход DPI" Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0"/>
 

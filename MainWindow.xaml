@@ -118,6 +118,9 @@
                 <v:StrategiesView x:Name="ViewStrat" Visibility="Collapsed"/>
                 <v:GamesView x:Name="ViewGames" Visibility="Collapsed"/>
                 <TabControl x:Name="ViewStealth" Visibility="Collapsed" Background="Transparent" BorderThickness="0">
+                    <TabControl.Resources>
+                        <Style TargetType="TabItem" BasedOn="{StaticResource InnerTab}"/>
+                    </TabControl.Resources>
                     <TabItem Header="Невидимость">
                         <v:StealthView/>
                     </TabItem>

@@ -56,6 +56,7 @@ public class MainViewModel : INotifyPropertyChanged
         _quicExcludeVpn = saved.QuicExcludeVpn;
         _safeGameMode = saved.SafeGameMode;
         _autoGameWatch = saved.AutoGameWatch;
+        _cascadeEnabled = saved.CascadeEnabled;
         _svc.BestTtl = saved.BestTtl;
         _svc.MtuSize = saved.MtuSize <= 0 ? 1500 : saved.MtuSize;
         _privacyMode = saved.PrivacyMode;
@@ -502,6 +503,7 @@ public class MainViewModel : INotifyPropertyChanged
             QuicExcludeVpn = _quicExcludeVpn,
             SafeGameMode = _safeGameMode,
             AutoGameWatch = _autoGameWatch,
+            CascadeEnabled = _cascadeEnabled,
             BestTtl = _svc.BestTtl,
             MtuSize = _svc.MtuSize,
             PrivacyMode = _privacyMode,
@@ -1935,6 +1937,69 @@ public class MainViewModel : INotifyPropertyChanged
         return ports.Count;
     }
 
+    // ====== Cloudflare WARP ======
+    private readonly WarpService _warp = new();
+    private string _warpStatus = "состояние не проверялось";
+    public string WarpStatus { get => _warpStatus; set { _warpStatus = value; OnPropertyChanged(); } }
+
+    private bool _warpBusy;
+    public bool WarpEnabled => !_warpBusy;
+
+    public async Task RefreshWarpAsync()
+    {
+        try
+        {
+            if (!_warp.Installed) { WarpStatus = "Cloudflare WARP не установлен"; return; }
+            WarpStatus = "WARP: " + await _warp.StatusAsync();
+        }
+        catch { WarpStatus = "не удалось узнать состояние WARP"; }
+    }
+
+    public async Task WarpConnectAsync()
+    {
+        if (_warpBusy) return;
+        _warpBusy = true; OnPropertyChanged(nameof(WarpEnabled));
+        try
+        {
+            _warp.Log = LogAdd;
+            var (ok, msg) = await _warp.ConnectAsync();
+            WarpStatus = (ok ? "✔ " : "✖ ") + msg;
+            await Task.Delay(1500);
+            await RefreshWarpAsync();
+        }
+        finally { _warpBusy = false; OnPropertyChanged(nameof(WarpEnabled)); }
+    }
+
+    public async Task WarpDisconnectAsync()
+    {
+        if (_warpBusy) return;
+        _warpBusy = true; OnPropertyChanged(nameof(WarpEnabled));
+        try
+        {
+            _warp.Log = LogAdd;
+            var (ok, msg) = await _warp.DisconnectAsync();
+            WarpStatus = (ok ? "✔ " : "✖ ") + msg;
+            await Task.Delay(1200);
+            await RefreshWarpAsync();
+        }
+        finally { _warpBusy = false; OnPropertyChanged(nameof(WarpEnabled)); }
+    }
+
+    /// <summary>Каскадный обход: разные правила для разных классов трафика.</summary>
+    private bool _cascadeEnabled = true;
+    public bool CascadeEnabled
+    {
+        get => _cascadeEnabled;
+        set
+        {
+            _cascadeEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Каскадный обход: {(value ? "включён" : "выключен")}. " +
+                   "Применение — при следующем подключении.");
+        }
+    }
+
     /// <summary>
     /// Подбор по классам: отдельно ищем лучшую тактику для игры (проверка ответами
     /// серверов) и отдельно — для голоса (ответы голосовых серверов Discord или,
@@ -1949,6 +2014,14 @@ public class MainViewModel : INotifyPropertyChanged
         try
         {
             if (SelectedGame == null) { GamesStatus = "Сначала выберите игру."; return; }
+
+            if (!_cascadeEnabled)
+            {
+                GamesStatus = "Каскадный обход выключен: применяю обычный подбор одной стратегией.";
+                GamesBusy = false;
+                await OptimizeGameAsync();
+                return;
+            }
 
             var captured = await AttachDynamicPortsAsync();
             var gamePorts = UdpPortCapture.GetGameUdpPorts(SelectedGame, m => LogAdd($"[{DateTime.Now:HH:mm:ss}] {m}"));
