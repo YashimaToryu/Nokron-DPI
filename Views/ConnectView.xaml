@@ -38,18 +38,44 @@
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
 
             <!-- WARP на главном экране -->
-            <Border Background="#131A2B" CornerRadius="8" Padding="12,8" Margin="0,12,0,0" HorizontalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="WARP:" VerticalAlignment="Center" FontSize="12"
+            <!-- Круглая кнопка WARP, как в приложении Cloudflare -->
+            <Grid Width="112" Height="112" HorizontalAlignment="Center" Margin="0,14,0,0"
+                  Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Warp_Click"
+                  ToolTip="{Binding WarpButtonTip}">
+                <Ellipse StrokeThickness="2">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Stroke" Value="#7A4A1C"/>
+                            <Setter Property="Fill">
+                                <Setter.Value>
+                                    <RadialGradientBrush>
+                                        <GradientStop Color="#3A2513" Offset="0"/>
+                                        <GradientStop Color="#1A1208" Offset="1"/>
+                                    </RadialGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding WarpConnected}" Value="True">
+                                    <Setter Property="Stroke" Value="#FFB067"/>
+                                    <Setter Property="Fill">
+                                        <Setter.Value>
+                                            <SolidColorBrush Color="#F6821F"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock Text="{Binding WarpButtonText}" FontSize="14" FontWeight="Bold"
+                               HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Cloudflare" FontSize="9" HorizontalAlignment="Center" Margin="0,2,0,0"
                                Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding WarpStatus}" VerticalAlignment="Center" FontSize="12" Margin="8,0,0,0"
-                               Foreground="{StaticResource AccentSoftBrush}" MaxWidth="280" TextTrimming="CharacterEllipsis"/>
-                    <Button Content="Включить" Style="{StaticResource GhostButton}" Height="30" Padding="14,0" Margin="12,0,0,0"
-                            Click="WarpOn_Click" IsEnabled="{Binding WarpEnabled}"/>
-                    <Button Content="Выключить" Style="{StaticResource GhostButton}" Height="30" Padding="14,0" Margin="8,0,0,0"
-                            Click="WarpOff_Click" IsEnabled="{Binding WarpEnabled}"/>
                 </StackPanel>
-            </Border>
+            </Grid>
+            <TextBlock Text="{Binding WarpStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,4,0,0"
+                       Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
 
             <CheckBox x:Name="CascadeChk" Content="Каскадный обход (разные правила для сервисов)"
                       IsChecked="{Binding CascadeEnabled}" HorizontalAlignment="Center" Margin="0,10,0,0"

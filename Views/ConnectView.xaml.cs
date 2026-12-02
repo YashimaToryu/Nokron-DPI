@@ -21,6 +21,11 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         Loaded += (_, _) => ApplyState();
     }
 
+    private async void Warp_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (App.ViewModel != null) await App.ViewModel.WarpToggleAsync();
+    }
+
     private async void WarpOn_Click(object sender, System.Windows.RoutedEventArgs e) { if (App.ViewModel != null) await App.ViewModel.WarpConnectAsync(); }
     private async void WarpOff_Click(object sender, System.Windows.RoutedEventArgs e) { if (App.ViewModel != null) await App.ViewModel.WarpDisconnectAsync(); }
 

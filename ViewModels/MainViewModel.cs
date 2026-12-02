@@ -1940,7 +1940,33 @@ public class MainViewModel : INotifyPropertyChanged
     // ====== Cloudflare WARP ======
     private readonly WarpService _warp = new();
     private string _warpStatus = "состояние не проверялось";
-    public string WarpStatus { get => _warpStatus; set { _warpStatus = value; OnPropertyChanged(); } }
+    public string WarpStatus
+    {
+        get => _warpStatus;
+        set
+        {
+            _warpStatus = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(WarpConnected));
+            OnPropertyChanged(nameof(WarpButtonText));
+            OnPropertyChanged(nameof(WarpButtonTip));
+        }
+    }
+
+    /// <summary>WARP подключён (по строке статуса клиента).</summary>
+    public bool WarpConnected =>
+        _warpStatus.Contains("Connected", StringComparison.OrdinalIgnoreCase) &&
+        !_warpStatus.Contains("Disconnected", StringComparison.OrdinalIgnoreCase);
+
+    public string WarpButtonText => WarpConnected ? "WARP ВКЛ" : "WARP";
+    public string WarpButtonTip => WarpConnected ? "Нажмите, чтобы отключить WARP" : "Нажмите, чтобы подключить WARP";
+
+    public async Task WarpToggleAsync()
+    {
+        await RefreshWarpAsync();
+        if (WarpConnected) await WarpDisconnectAsync();
+        else await WarpConnectAsync();
+    }
 
     private bool _warpBusy;
     public bool WarpEnabled => !_warpBusy;
