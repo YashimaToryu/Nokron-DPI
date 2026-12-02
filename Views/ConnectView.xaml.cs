@@ -21,6 +21,9 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         Loaded += (_, _) => ApplyState();
     }
 
+    private async void WarpOn_Click(object sender, System.Windows.RoutedEventArgs e) { if (App.ViewModel != null) await App.ViewModel.WarpConnectAsync(); }
+    private async void WarpOff_Click(object sender, System.Windows.RoutedEventArgs e) { if (App.ViewModel != null) await App.ViewModel.WarpDisconnectAsync(); }
+
     private void Power_Click(object sender, RoutedEventArgs e)
     {
         if (App.ViewModel != null) _ = App.ViewModel.ToggleAsync();

@@ -58,6 +58,19 @@ public class WarpService
     {
         var cli = Find();
         if (cli == null) return (false, "Cloudflare WARP не установлен. Установите приложение 1.1.1.1 или пакет WARP.");
+
+        // первый запуск требует регистрации в сети Cloudflare
+        var (_, status) = await Run(cli, "registration", "show");
+        if (string.IsNullOrWhiteSpace(status) || status.Contains("Missing", StringComparison.OrdinalIgnoreCase))
+        {
+            var reg = await Run(cli, "registration", "new");
+            Log($"[{DateTime.Now:HH:mm:ss}] WARP registration: {(reg.Ok ? "ок" : FirstLine(reg.Text))}");
+            if (!reg.Ok)
+                return (false, "Не удалось зарегистрировать WARP: " + FirstLine(reg.Text) +
+                               ". Часто это блокировка API Cloudflare провайдером — включите обход и повторите.");
+            await Task.Delay(1500);
+        }
+
         var (ok, text) = await Run(cli, "connect");
         Log($"[{DateTime.Now:HH:mm:ss}] WARP connect: {(ok ? "ок" : FirstLine(text))}");
         return (ok, ok ? "WARP подключается…" : "Не удалось: " + FirstLine(text));

@@ -37,6 +37,20 @@
             <TextBlock x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="22" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
 
+            <!-- WARP на главном экране -->
+            <Border Background="#131A2B" CornerRadius="8" Padding="12,8" Margin="0,12,0,0" HorizontalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="WARP:" VerticalAlignment="Center" FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding WarpStatus}" VerticalAlignment="Center" FontSize="12" Margin="8,0,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}" MaxWidth="280" TextTrimming="CharacterEllipsis"/>
+                    <Button Content="Включить" Style="{StaticResource GhostButton}" Height="30" Padding="14,0" Margin="12,0,0,0"
+                            Click="WarpOn_Click" IsEnabled="{Binding WarpEnabled}"/>
+                    <Button Content="Выключить" Style="{StaticResource GhostButton}" Height="30" Padding="14,0" Margin="8,0,0,0"
+                            Click="WarpOff_Click" IsEnabled="{Binding WarpEnabled}"/>
+                </StackPanel>
+            </Border>
+
             <CheckBox x:Name="CascadeChk" Content="Каскадный обход (разные правила для сервисов)"
                       IsChecked="{Binding CascadeEnabled}" HorizontalAlignment="Center" Margin="0,10,0,0"
                       ToolTip="Один запуск движка, но разные правила для разных сервисов: YouTube, голос Discord, порты игры и обычные сайты обрабатываются по отдельности. Если выключить, применяется одна стратегия ко всему трафику."/>
