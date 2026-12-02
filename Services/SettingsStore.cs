@@ -29,6 +29,8 @@ public class AppSettings
     public bool SafeGameMode { get; set; }
     public bool AutoGameWatch { get; set; } = true;
     public string ProviderName { get; set; } = "";
+    public int BestTtl { get; set; }
+    public int MtuSize { get; set; } = 1500;
     public int PrivacyMode { get; set; }
     public bool AnonymizeReports { get; set; } = true;
     public bool PresentationMode { get; set; }

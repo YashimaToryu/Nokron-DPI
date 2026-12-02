@@ -56,6 +56,8 @@ public class MainViewModel : INotifyPropertyChanged
         _quicExcludeVpn = saved.QuicExcludeVpn;
         _safeGameMode = saved.SafeGameMode;
         _autoGameWatch = saved.AutoGameWatch;
+        _svc.BestTtl = saved.BestTtl;
+        _svc.MtuSize = saved.MtuSize <= 0 ? 1500 : saved.MtuSize;
         _privacyMode = saved.PrivacyMode;
         _anonymizeReports = saved.AnonymizeReports;
         _presentationMode = saved.PresentationMode;
@@ -500,6 +502,8 @@ public class MainViewModel : INotifyPropertyChanged
             QuicExcludeVpn = _quicExcludeVpn,
             SafeGameMode = _safeGameMode,
             AutoGameWatch = _autoGameWatch,
+            BestTtl = _svc.BestTtl,
+            MtuSize = _svc.MtuSize,
             PrivacyMode = _privacyMode,
             AnonymizeReports = _anonymizeReports,
             PresentationMode = _presentationMode,
@@ -798,6 +802,18 @@ public class MainViewModel : INotifyPropertyChanged
             var provider = ProviderHistory.ProviderKey();
             var names = SmartScore.OrderSmart(Strategies.Select(s => s.FileName), provider)
                                         .Where(n => n != DpiService.BuiltinDynamicStrategyName).ToList();
+
+            // прогноз по истории и типу профиля: первыми идут самые вероятные
+            var predicted = names
+                .Select(n => (Name: n, Score: Tuning.Predict(n, provider)))
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => names.IndexOf(x.Name))
+                .Select(x => x.Name)
+                .ToList();
+
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Прогноз: " +
+                   string.Join(", ", predicted.Take(3).Select(n => $"{n} ({Tuning.Predict(n, provider):0}%)")));
+            names = predicted;
             var preset = ProviderProfile.For(provider);
             LogAdd($"[{DateTime.Now:HH:mm:ss}] Провайдер: {provider}, очередь из {names.Count} стратегий (лучшая из истории — {ProviderHistory.BestFor(provider) ?? "нет"}).");
             if (preset != null)
@@ -838,6 +854,7 @@ public class MainViewModel : INotifyPropertyChanged
                         score = new StrategyScore { Strategy = name };   // не уложилась в 15 с
                     }
                     scores.Add(score);
+                    StrategyStats.Record(name, score.Total > 0, score.LatencyMs);
                     if (item != null) item.TestSummary = $"{score.Total}/100 · {score.Grade} · {score.LatencyMs} мс";
                     LogAdd($"[{DateTime.Now:HH:mm:ss}] {score.Line}");
                     ProviderHistory.SaveResult(provider, name, score.Total);
@@ -1357,6 +1374,63 @@ public class MainViewModel : INotifyPropertyChanged
         var (games, removed) = GameServerCache.Cleanup(TimeSpan.FromDays(30));
         return Task.FromResult($"✔ Кэш серверов: игр {games}, удалено устаревших адресов {removed}.");
     });
+
+    // ====== Тонкая настройка: TTL и MTU ======
+    private string _tuningStatus = "TTL и MTU не подбирались.";
+    public string TuningStatus { get => _tuningStatus; set { _tuningStatus = value; OnPropertyChanged(); } }
+
+    private bool _tuningBusy;
+    public bool TuningEnabled => !_tuningBusy;
+
+    public string StatsText => StrategyStats.Describe();
+
+    public async Task TuneAsync()
+    {
+        if (_tuningBusy) return;
+        _tuningBusy = true;
+        OnPropertyChanged(nameof(TuningEnabled));
+        try
+        {
+            TuningStatus = "Определяю MTU…";
+            var mtu = await Tuning.DetectMtuAsync();
+            _svc.MtuSize = mtu;
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] MTU провайдера: {mtu}");
+
+            TuningStatus = $"MTU {mtu}. Подбираю TTL фейков…";
+            var probeHost = "www.youtube.com";
+            int best = 0;
+
+            for (int ttl = 1; ttl <= 8; ttl++)
+            {
+                _svc.BestTtl = ttl;
+                if (!await _svc.StartAsync(DpiService.BuiltinPlayStrategyName))
+                {
+                    await _svc.StopAsync();
+                    continue;
+                }
+                await Task.Delay(700);
+                var tls = await TlsProbe.HandshakeAsync(probeHost, 443, 4000);
+                await _svc.StopAsync();
+                await Task.Delay(400);
+                LogAdd($"[{DateTime.Now:HH:mm:ss}] TTL {ttl}: {(tls.Ok ? "проходит" : "нет")} ({tls.Ms} мс)");
+                if (tls.Ok) { best = ttl; break; }
+            }
+
+            _svc.BestTtl = best;
+            TuningStatus = best > 0
+                ? $"Готово: MTU {mtu}, TTL {best}. Профили с fake будут использовать эти значения."
+                : $"MTU {mtu}, но подходящий TTL не найден: оставил стандартный.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] TTL: {(best > 0 ? best.ToString() : "стандартный")}");
+            SaveSettings();
+        }
+        catch (Exception ex) { TuningStatus = "Ошибка подбора: " + ex.Message; }
+        finally
+        {
+            _tuningBusy = false;
+            OnPropertyChanged(nameof(TuningEnabled));
+            OnPropertyChanged(nameof(StatsText));
+        }
+    }
 
     // ====== Приватность ======
     private string _leakSummary = "Проверка не выполнялась.";

@@ -53,12 +53,55 @@ public class DpiService
     public const string BuiltinSniStrategyName = "МАСКИРОВКА SNI (донор)";
     public const string BuiltinSafeStrategyName = "БЕЗОПАСНЫЙ РЕЖИМ (античиты)";
     public const string BuiltinDynamicStrategyName = "ИГРА (динамические порты)";
+    /// <summary>Служебный профиль только для подбора TTL: один fake на TLS.</summary>
+    public const string BuiltinPlayStrategyName = "ПРОБА TTL";
+    public const string BuiltinYouTubeStrategyName = "YOUTUBE / GOOGLE";
+    public const string BuiltinDiscordStrategyName = "DISCORD (голос и сайт)";
+    public const string BuiltinTwitchStrategyName = "TWITCH";
+    public const string BuiltinNetflixStrategyName = "NETFLIX";
+    public const string BuiltinCascadeStrategyName = "КАСКАД (YouTube + Discord + игры + сайты)";
+
+    /// <summary>Подобранный TTL для фейковых пакетов (0 — не задавать).</summary>
+    public int BestTtl { get; set; }
+
+    /// <summary>MTU провайдера, используется для seqovl.</summary>
+    public int MtuSize { get; set; } = 1500;
 
     /// <summary>Порты, захваченные у запущенной игры (заполняется перед стартом).</summary>
     public string DynamicUdpPorts { get; set; } = string.Empty;
 
     public IReadOnlyList<BuiltinStrategy> BuiltinStrategies => new List<BuiltinStrategy>
     {
+        new BuiltinStrategy
+        {
+            Name = BuiltinPlayStrategyName,
+            Description = "Служебный профиль для автоподбора TTL: одиночный fake на TLS без дробления."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinCascadeStrategyName,
+            Description = "Один профиль с разными правилами по типам трафика: Google/YouTube, голос Discord, игры, остальные сайты. Каждому классу — своя тактика."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinYouTubeStrategyName,
+            Description = "YouTube и Google: дробление ClientHello с перекрытием, подходит против DPI, который рвёт рукопожатие."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinDiscordStrategyName,
+            Description = "Discord: сайт и голос. Голосовые порты обрабатываются без агрессии, чтобы не заливать медиа фейками."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinTwitchStrategyName,
+            Description = "Twitch: фейк TLS и дробление по TLS-рукопожатию, плюс QUIC."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinNetflixStrategyName,
+            Description = "Netflix: агрессивнее обычного, помогает при проверке региона и блокировке по SNI."
+        },
         new BuiltinStrategy
         {
             Name = BuiltinGameStrategyName,
@@ -199,6 +242,12 @@ public class DpiService
                               : strategyName == BuiltinSniStrategyName ? BuildSniStrategyArgs()
                               : strategyName == BuiltinSafeStrategyName ? BuildSafeStrategyArgs()
                               : strategyName == BuiltinDynamicStrategyName ? BuildDynamicGameArgs()
+                              : strategyName == BuiltinPlayStrategyName ? BuildTtlProbeArgs()
+                              : strategyName == BuiltinCascadeStrategyName ? BuildCascadeArgs()
+                              : strategyName == BuiltinYouTubeStrategyName ? BuildYouTubeArgs()
+                              : strategyName == BuiltinDiscordStrategyName ? BuildDiscordArgs()
+                              : strategyName == BuiltinTwitchStrategyName ? BuildTwitchArgs()
+                              : strategyName == BuiltinNetflixStrategyName ? BuildNetflixArgs()
                               : BuildListsStrategyArgs(),
                     WorkingDirectory = BaseDir,
                     UseShellExecute = false,
@@ -362,6 +411,121 @@ public class DpiService
         // 4) TCP: Discord, YouTube, сайты
         sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
                   "--dpi-desync-fake-tls-mod=rnd,sni=" + FakeSniDonor);
+
+        return sb.ToString();
+    }
+
+    /// <summary>Только fake с выбранным TTL: используется при подборе TTL.</summary>
+    public string BuildTtlProbeArgs()
+    {
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=443 ");
+        sb.Append("--filter-tcp=443 --dpi-desync=fake --dpi-desync-repeats=4" + TtlArg() +
+                  $" --dpi-desync-fake-tls-mod=rnd,sni={FakeSniDonor}");
+        return sb.ToString();
+    }
+
+    private string TtlArg() => BestTtl > 0 ? $" --dpi-desync-ttl={BestTtl}" : string.Empty;
+
+    private string SeqOvl() => Math.Clamp(MtuSize - 40 - 40, 200, 1400).ToString();
+
+    /// <summary>YouTube/Google: перекрытие и дробление рукопожатия.</summary>
+    public string BuildYouTubeArgs()
+    {
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var g = File.Exists(Path.Combine(ListsDir, "list-google.txt")) ? $"--hostlist=\"{lists}list-google.txt\" " : string.Empty;
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
+        sb.Append($"--filter-tcp=443 {g}--filter-l7=tls --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
+                  $"--dpi-desync-split-seqovl={SeqOvl()} --dpi-desync-fooling=ts --dpi-desync-repeats=8" + TtlArg() + " --new ");
+        sb.Append($"--filter-udp=443 {g}--filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=6 " +
+                  $"--dpi-desync-fake-quic=\"{BinDir.TrimEnd('\\')}\\quic_initial_www_google_com.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>Discord: сайт через TLS, голос через узкий диапазон без агрессии.</summary>
+    public string BuildDiscordArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=443,50000-50100,3478-3481 ");
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --dpi-desync-fake-tls-mod=rnd,dupsid --new ");
+        sb.Append("--filter-udp=50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=4 " +
+                  $"--dpi-desync-fake-discord=\"{bin}ACTIVE_DISCORD_UDP.bin\" --new ");
+        sb.Append("--filter-udp=3478-3481 --dpi-desync=fake --dpi-desync-repeats=3 " +
+                  $"--dpi-desync-fake-unknown=\"{bin}stun.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>Twitch: TLS-фейк и дробление, плюс QUIC.</summary>
+    public string BuildTwitchArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8" + TtlArg() +
+                  $"--dpi-desync-fake-tls=\"{bin}tls_clienthello_steamstatic_com.bin\" --new ");
+        sb.Append($"--filter-udp=443 --filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=6 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_steamstatic_com.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>Netflix: максимально агрессивно, потому что проверка региона жёсткая.</summary>
+    public string BuildNetflixArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1 " +
+                  $"--dpi-desync-split-seqovl={SeqOvl()} --dpi-desync-fooling=badseq,md5sig --dpi-desync-repeats=10" + TtlArg() +
+                  $" --new ");
+        sb.Append($"--filter-udp=443 --filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_rutube_ru.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Каскад: разные правила для разных классов трафика в одном запуске.
+    /// Порядок важен — winws берёт первое подходящее правило.
+    /// </summary>
+    public string BuildCascadeArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        var google = File.Exists(Path.Combine(ListsDir, "list-google.txt"))
+            ? $"--hostlist=\"{lists}list-google.txt\" " : string.Empty;
+        string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+
+        var ports = string.IsNullOrWhiteSpace(DynamicUdpPorts) ? "27015-27050,30000-30100" : DynamicUdpPorts;
+
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 --wf-udp=443,50000-50100,3478-3481," + ports + " ");
+
+        // 1) Google / YouTube
+        sb.Append($"--filter-tcp=443 {google}--filter-l7=tls --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
+                  $"--dpi-desync-split-seqovl={SeqOvl()} --dpi-desync-repeats=8" + TtlArg() + " --new ");
+
+        // 2) голос Discord и STUN
+        sb.Append("--filter-udp=50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=4 " +
+                  $"--dpi-desync-fake-discord=\"{bin}ACTIVE_DISCORD_UDP.bin\" --new ");
+        sb.Append("--filter-udp=3478-3481 --dpi-desync=fake --dpi-desync-repeats=3 " +
+                  $"--dpi-desync-fake-unknown=\"{bin}stun.bin\" --new ");
+
+        // 3) порты игры
+        sb.Append($"--filter-udp={ports} --dpi-desync=fake --dpi-desync-repeats=5 " +
+                  $"--dpi-desync-fake-unknown=\"{bin}ACTIVE_GAME_UDP.bin\" --new ");
+
+        // 4) всё остальное по TLS
+        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --dpi-desync-fake-tls-mod=rnd,dupsid");
 
         return sb.ToString();
     }

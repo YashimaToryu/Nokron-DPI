@@ -126,6 +126,23 @@
                 </StackPanel>
             </Border>
 
+            <!-- Тонкая настройка -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Тонкая настройка под провайдера" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="MTU определяется ICMP-запросами с запретом фрагментации: от него зависит размер перекрытия в профилях. TTL подбирается перебором 1–8 на служебном профиле с одиночным fake — у части региональных провайдеров работает именно TTL 2–3, а не стандартный. Найденные значения сохраняются и подставляются во все профили с fake."/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding TuningStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <Button Content="Подобрать TTL и MTU" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                            Margin="0,10,0,0" Click="Tune_Click" IsEnabled="{Binding TuningEnabled}"/>
+                    <TextBlock Text="Статистика стратегий" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                    <TextBlock Text="{Binding StatsText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
+
             <!-- DoH -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
