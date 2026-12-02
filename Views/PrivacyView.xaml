@@ -1,0 +1,124 @@
+<UserControl x:Class="Nokron.Views.PrivacyView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Nokron.Views">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+        <StackPanel Margin="28,22,28,22" MaxWidth="920" HorizontalAlignment="Left">
+
+            <TextBlock Text="Приватность" FontSize="22" FontWeight="Bold"/>
+            <TextBlock Text="Что видит провайдер, куда ходит сама программа и что хранится на диске"
+                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,16" TextWrapping="Wrap"/>
+
+            <!-- Блок 1: утечки -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Что видит провайдер" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Проверка показывает не обещания, а факты: какой адрес виден снаружи, шифруются ли DNS-запросы, есть ли активный IPv6. WebRTC проверяется только в браузере — этот пункт остаётся неизвестным, пока не откроете browserleaks.com/webrtc."/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Проверить утечки" Style="{StaticResource PrimaryButton}" Click="CheckLeaks_Click"
+                                IsEnabled="{Binding PrivacyEnabled}"/>
+                        <Button Content="Тест WebRTC в браузере" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                Click="OpenWebRtc_Click"/>
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding LeakRows}" Margin="0,12,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#131A2B" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Width="120" Margin="8,0,0,0"
+                                                   VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding LeakSummary}" FontSize="12" Foreground="{StaticResource AccentSoftBrush}"
+                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Блок 2: активность программы -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Сетевая активность программы" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Здесь видно, куда обращается сам Nokron: проверка обновлений на GitHub, DoH-запросы, проверка донора и STUN. Телеметрии нет: ни один запрос не уходит на серверы Nokron, их просто не существует."/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding OwnConnections}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
+                    <TextBlock Text="{Binding CountersText}" FontSize="11" Margin="0,6,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                    <Button Content="Обновить снимок" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                            Margin="0,8,0,0" Click="RefreshActivity_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Блок 3: локальные данные -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Локальные данные" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock Text="{Binding LocalDataText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Логи старше" VerticalAlignment="Center" FontSize="11"/>
+                        <ComboBox Width="80" Height="30" Margin="6,0,0,0" SelectedIndex="{Binding LogDaysIndex}">
+                            <ComboBoxItem Content="3"/>
+                            <ComboBoxItem Content="7"/>
+                            <ComboBoxItem Content="30"/>
+                        </ComboBox>
+                        <TextBlock Text="дней" VerticalAlignment="Center" FontSize="11" Margin="6,0,0,0"/>
+                        <Button Content="Очистить сейчас" Style="{StaticResource GhostButton}" Margin="16,0,0,0"
+                                Click="Purge_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding PrivacyStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource AccentSoftBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Блок 4: режимы -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Режим приватности" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <RadioButton Content="Обычный: всё работает, проверка обновлений и автоподбор доноров"
+                                 IsChecked="{Binding PrivacyModeNormal}" GroupName="priv" Margin="0,0,0,4"/>
+                    <RadioButton Content="Строгий: без автоподбора доноров, реже проверки"
+                                 IsChecked="{Binding PrivacyModeStrict}" GroupName="priv" Margin="0,0,0,4"/>
+                    <RadioButton Content="Изоляция: без обращений наружу, только локальная работа"
+                                 IsChecked="{Binding PrivacyModeIsolation}" GroupName="priv"/>
+                    <TextBlock Text="{Binding PrivacyModeHint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <CheckBox Content="Режим презентации: скрывать адреса, игры и стратегии (Ctrl+Shift+P)"
+                              IsChecked="{Binding PresentationMode}" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Блок 5: безопасный шеринг -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Безопасный шеринг отчёта" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <CheckBox Content="Анонимизировать перед отправкой: адреса, MAC, пути, имена серверов"
+                              IsChecked="{Binding AnonymizeReports}" Margin="0,0,0,8"/>
+                    <TextBlock Text="{Binding AnonymPreview}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}" MaxHeight="140"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Превью отчёта" Style="{StaticResource GhostButton}" Click="Preview_Click"/>
+                        <Button Content="Скопировать анонимный отчёт" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                                Click="CopyReport_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

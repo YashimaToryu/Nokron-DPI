@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private bool _forceClose;
     private HwndSource? _hwndSource;
     private const int HotkeyId = 0x5A01;
+    private const int HotkeyIdPresentation = 0x5A02;
     private const int WmHotkey = 0x0312;
 
     public void MinimizeToTrayTest()
@@ -138,6 +139,15 @@ public partial class MainWindow : Window
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+    private void TogglePresentation()
+    {
+        if (App.ViewModel == null) return;
+        App.ViewModel.PresentationMode = !App.ViewModel.PresentationMode;
+        App.Tray?.Notify("Nokron DPI", App.ViewModel.PresentationMode
+            ? "Режим презентации включён: адреса и имена скрыты."
+            : "Режим презентации выключен.");
+    }
+
     private void RegisterHotkey()
     {
         try
@@ -146,7 +156,8 @@ public partial class MainWindow : Window
             _hwndSource = HwndSource.FromHwnd(helper.Handle);
             _hwndSource?.AddHook(HotkeyHook);
             const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_NOREPEAT = 0x4000;
-            RegisterHotKey(helper.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x5A); // Z
+            RegisterHotKey(helper.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x5A);       // Ctrl+Alt+Z
+            RegisterHotKey(helper.Handle, HotkeyIdPresentation, MOD_CONTROL | 0x0004 | MOD_NOREPEAT, 0x50); // Ctrl+Shift+P
         }
         catch { }
     }
@@ -157,6 +168,7 @@ public partial class MainWindow : Window
         {
             var helper = new WindowInteropHelper(this);
             UnregisterHotKey(helper.Handle, HotkeyId);
+            UnregisterHotKey(helper.Handle, HotkeyIdPresentation);
         }
         catch { }
         try { _hwndSource?.RemoveHook(HotkeyHook); } catch { }
@@ -164,6 +176,13 @@ public partial class MainWindow : Window
 
     private IntPtr HotkeyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WmHotkey && wParam.ToInt32() == HotkeyIdPresentation)
+        {
+            handled = true;
+            TogglePresentation();
+            return IntPtr.Zero;
+        }
+
         if (msg == WmHotkey && wParam.ToInt32() == HotkeyId)
         {
             handled = true;
@@ -242,11 +261,12 @@ public partial class MainWindow : Window
         ViewStrat.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ViewGames.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         ViewStealth.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
-        ViewQos.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
-        ViewTools.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
-        ViewSettings.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
-        ViewLog.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
-        ViewInfo.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
+        ViewPrivacy.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+        ViewQos.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        ViewTools.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
+        ViewSettings.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
+        ViewLog.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
+        ViewInfo.Visibility = index == 9 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSidebar();
     }
 
@@ -258,7 +278,7 @@ public partial class MainWindow : Window
 
     private void UpdateSidebar()
     {
-        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnStealth, BtnQos, BtnTools, BtnSettings, BtnLog, BtnInfo };
+        var items = new[] { BtnConnect, BtnStrat, BtnGames, BtnStealth, BtnPrivacy, BtnQos, BtnTools, BtnSettings, BtnLog, BtnInfo };
         for (int i = 0; i < items.Length; i++)
             items[i].Style = (Style)FindResource(i == _currentIndex ? "SidebarItemActive" : "SidebarItem");
     }

@@ -56,6 +56,10 @@ public class MainViewModel : INotifyPropertyChanged
         _quicExcludeVpn = saved.QuicExcludeVpn;
         _safeGameMode = saved.SafeGameMode;
         _autoGameWatch = saved.AutoGameWatch;
+        _privacyMode = saved.PrivacyMode;
+        _anonymizeReports = saved.AnonymizeReports;
+        _presentationMode = saved.PresentationMode;
+        _logDaysIndex = saved.LogDaysIndex;
         _providerName = saved.ProviderName ?? "";
         ProviderHistory.ManualName = _providerName;
         ProviderHistory.DetectedName = saved.ProviderDetected ?? "";
@@ -496,6 +500,10 @@ public class MainViewModel : INotifyPropertyChanged
             QuicExcludeVpn = _quicExcludeVpn,
             SafeGameMode = _safeGameMode,
             AutoGameWatch = _autoGameWatch,
+            PrivacyMode = _privacyMode,
+            AnonymizeReports = _anonymizeReports,
+            PresentationMode = _presentationMode,
+            LogDaysIndex = _logDaysIndex,
             ProviderName = _providerName,
             ProviderDetected = ProviderHistory.DetectedName,
             AnticheatProcesses = _anticheatProcesses,
@@ -1349,6 +1357,193 @@ public class MainViewModel : INotifyPropertyChanged
         var (games, removed) = GameServerCache.Cleanup(TimeSpan.FromDays(30));
         return Task.FromResult($"✔ Кэш серверов: игр {games}, удалено устаревших адресов {removed}.");
     });
+
+    // ====== Приватность ======
+    private string _leakSummary = "Проверка не выполнялась.";
+    public string LeakSummary { get => _leakSummary; set { _leakSummary = value; OnPropertyChanged(); } }
+
+    public System.Collections.ObjectModel.ObservableCollection<PrivacyService.LeakResult> LeakRows { get; } = new();
+
+    private bool _privacyBusy;
+    public bool PrivacyBusy
+    {
+        get => _privacyBusy;
+        set { _privacyBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(PrivacyEnabled)); }
+    }
+    public bool PrivacyEnabled => !PrivacyBusy;
+
+    private string _privacyStatus = "";
+    public string PrivacyStatus { get => _privacyStatus; set { _privacyStatus = value; OnPropertyChanged(); } }
+
+    private string _ownConnections = "нажмите «Обновить снимок», чтобы увидеть соединения программы";
+    public string OwnConnections { get => _ownConnections; set { _ownConnections = value; OnPropertyChanged(); } }
+
+    public string CountersText => PrivacyService.CountersText;
+
+    private string _localDataText = "";
+    public string LocalDataText { get => _localDataText; set { _localDataText = value; OnPropertyChanged(); } }
+
+    private int _logDaysIndex = 1;   // 3 / 7 / 30
+    public int LogDaysIndex { get => _logDaysIndex; set { _logDaysIndex = value; OnPropertyChanged(); SaveSettings(); } }
+
+    private int _privacyMode;   // 0 обычный, 1 строгий, 2 изоляция
+    public bool PrivacyModeNormal
+    {
+        get => _privacyMode == 0;
+        set { if (value) SetPrivacyMode(0); }
+    }
+    public bool PrivacyModeStrict
+    {
+        get => _privacyMode == 1;
+        set { if (value) SetPrivacyMode(1); }
+    }
+    public bool PrivacyModeIsolation
+    {
+        get => _privacyMode == 2;
+        set { if (value) SetPrivacyMode(2); }
+    }
+
+    public string PrivacyModeHint => _privacyMode switch
+    {
+        1 => "Строгий: автоподбор донора отключён, проверки реже. Выберите донора SNI вручную.",
+        2 => "Изоляция: Nokron не обращается наружу. Проверка обновлений и подбор донора недоступны, работают только локальные профили.",
+        _ => "Обычный режим: работают проверка обновлений, автоподбор донора и все замеры.",
+    };
+
+    public PrivacyService.Mode CurrentPrivacyMode => (PrivacyService.Mode)_privacyMode;
+
+    private void SetPrivacyMode(int mode)
+    {
+        _privacyMode = mode;
+        OnPropertyChanged(nameof(PrivacyModeNormal));
+        OnPropertyChanged(nameof(PrivacyModeStrict));
+        OnPropertyChanged(nameof(PrivacyModeIsolation));
+        OnPropertyChanged(nameof(PrivacyModeHint));
+        SaveSettings();
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] Режим приватности: {mode switch { 1 => "строгий", 2 => "изоляция", _ => "обычный" }}");
+    }
+
+    private bool _presentationMode;
+    public bool PresentationMode
+    {
+        get => _presentationMode;
+        set
+        {
+            _presentationMode = value;
+            OnPropertyChanged();
+            SaveSettings();
+            MaskSensitiveValues();
+        }
+    }
+
+    /// <summary>Режим презентации: скрываем адреса и имена.</summary>
+    public void MaskSensitiveValues()
+    {
+        if (_presentationMode)
+        {
+            if (GamesPortsInfo?.Length > 0) GamesPortsInfo = "порты скрыты (режим презентации)";
+            OwnConnections = "соединения скрыты (режим презентации)";
+            SniResults = "результаты доноров скрыты";
+        }
+        else
+        {
+            RefreshLocalData();
+            _ = RefreshOwnActivityAsync();
+        }
+    }
+
+    private bool _anonymizeReports = true;
+    public bool AnonymizeReports { get => _anonymizeReports; set { _anonymizeReports = value; OnPropertyChanged(); SaveSettings(); BuildAnonymPreview(); } }
+
+    private string _anonymPreview = "нажмите «Превью отчёта», чтобы увидеть, что будет отправлено";
+    public string AnonymPreview { get => _anonymPreview; set { _anonymPreview = value; OnPropertyChanged(); } }
+
+    public async Task CheckLeaksAsync()
+    {
+        if (PrivacyBusy) return;
+        PrivacyBusy = true;
+        LeakSummary = "Проверяю…";
+        try
+        {
+            LeakRows.Clear();
+            var results = await PrivacyService.CheckLeaksAsync();
+            foreach (var r in results) LeakRows.Add(r);
+
+            var bad = results.Count(r => r.State == "bad");
+            var warn = results.Count(r => r.State == "warn");
+            LeakSummary = bad == 0 && warn == 0
+                ? "Всё чисто: утечек не найдено."
+                : $"Найдено проблем: критичных {bad}, предупреждений {warn}. Смотрите строки ниже.";
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Проверка утечек: {LeakSummary}");
+        }
+        finally { PrivacyBusy = false; }
+    }
+
+    public async Task RefreshOwnActivityAsync()
+    {
+        try
+        {
+            if (_presentationMode) { OwnConnections = "соединения скрыты (режим презентации)"; return; }
+            var lines = await PrivacyService.OwnConnectionsAsync();
+            OwnConnections = lines.Count == 0
+                ? "активных соединений нет"
+                : string.Join("\n", lines);
+            OnPropertyChanged(nameof(CountersText));
+        }
+        catch { OwnConnections = "не удалось получить список"; }
+    }
+
+    public void RefreshLocalData()
+    {
+        try
+        {
+            var stats = PrivacyService.LocalData();
+            var total = stats.Sum(s => s.Bytes);
+            var lines = stats.Select(s => $"{s.Name + ":",-24} {Size(s.Bytes),10} ({s.Files} файлов)");
+            LocalDataText = string.Join("\n", lines) + $"\n{"Итого:",-24} {Size(total),10}";
+        }
+        catch { LocalDataText = "не удалось посчитать"; }
+    }
+
+    private static string Size(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} МБ"
+        : bytes >= 1024 ? $"{bytes / 1024.0:0.0} КБ"
+        : $"{bytes} Б";
+
+    public void PurgeLocalData()
+    {
+        try
+        {
+            var days = _logDaysIndex switch { 0 => 3, 2 => 30, _ => 7 };
+            var (removed, freed) = PrivacyService.Purge(days, TimeSpan.FromDays(14));
+            PrivacyStatus = $"✔ Удалено файлов: {removed}, освобождено {Size(freed)}.";
+            RefreshLocalData();
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Приватность: очистка, удалено {removed}, освобождено {freed} байт.");
+        }
+        catch (Exception ex) { PrivacyStatus = "Ошибка очистки: " + ex.Message; }
+    }
+
+    public void BuildAnonymPreview()
+    {
+        try
+        {
+            var text = string.Join("\n", Log.TakeLast(40));
+            AnonymPreview = _anonymizeReports ? PrivacyService.Anonymize(text) : text;
+        }
+        catch { AnonymPreview = "не удалось собрать отчёт"; }
+    }
+
+    public void CopyAnonymReport()
+    {
+        try
+        {
+            var text = string.Join("\n", Log.TakeLast(200));
+            var payload = (_anonymizeReports ? PrivacyService.Anonymize(text) : text);
+            System.Windows.Clipboard.SetText("Nokron DPI — анонимный отчёт\n" + payload);
+            PrivacyStatus = "✔ Анонимный отчёт скопирован в буфер обмена.";
+        }
+        catch (Exception ex) { PrivacyStatus = "Не удалось скопировать: " + ex.Message; }
+    }
 
     // ====== Провайдер ======
     private string _providerName = "";

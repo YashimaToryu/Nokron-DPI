@@ -29,6 +29,10 @@ public class AppSettings
     public bool SafeGameMode { get; set; }
     public bool AutoGameWatch { get; set; } = true;
     public string ProviderName { get; set; } = "";
+    public int PrivacyMode { get; set; }
+    public bool AnonymizeReports { get; set; } = true;
+    public bool PresentationMode { get; set; }
+    public int LogDaysIndex { get; set; } = 1;
     public string ProviderDetected { get; set; } = "";
     public string AnticheatProcesses { get; set; } =
         "valorant.exe, vgc.exe, riotclient.exe, escapefromtarkov.exe, BEService.exe, EasyAntiCheat.exe, fortniteclient-win64-shipping.exe";
