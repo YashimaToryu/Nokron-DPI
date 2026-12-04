@@ -59,6 +59,8 @@ public class MainViewModel : INotifyPropertyChanged
         _cascadeEnabled = saved.CascadeEnabled;
         _svc.BestTtl = saved.BestTtl;
         _svc.MtuSize = saved.MtuSize <= 0 ? 1500 : saved.MtuSize;
+        _vpn.Selected = string.IsNullOrWhiteSpace(saved.VpnSelected) ? "Amnezia VPN" : saved.VpnSelected;
+        _vpn.CustomExe = saved.VpnCustomExe ?? "";
         _privacyMode = saved.PrivacyMode;
         _anonymizeReports = saved.AnonymizeReports;
         _presentationMode = saved.PresentationMode;
@@ -506,6 +508,8 @@ public class MainViewModel : INotifyPropertyChanged
             CascadeEnabled = _cascadeEnabled,
             BestTtl = _svc.BestTtl,
             MtuSize = _svc.MtuSize,
+            VpnSelected = _vpn.Selected,
+            VpnCustomExe = _vpn.CustomExe,
             PrivacyMode = _privacyMode,
             AnonymizeReports = _anonymizeReports,
             PresentationMode = _presentationMode,
@@ -1937,55 +1941,79 @@ public class MainViewModel : INotifyPropertyChanged
         return ports.Count;
     }
 
-    // ====== Amnezia VPN ======
-    private readonly AmneziaService _amnezia = new();
-    private string _amneziaStatus = "проверяю…";
-    public string AmneziaStatus
+    // ====== Универсальный VPN ======
+    private readonly VpnService _vpn = new();
+    private string _vpnStatus = "проверяю…";
+    public string VpnStatus
     {
-        get => _amneziaStatus;
+        get => _vpnStatus;
         set
         {
-            _amneziaStatus = value;
+            _vpnStatus = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(AmneziaConnected));
-            OnPropertyChanged(nameof(AmneziaButtonText));
-            OnPropertyChanged(nameof(AmneziaButtonTip));
+            OnPropertyChanged(nameof(VpnConnected));
+            OnPropertyChanged(nameof(VpnButtonText));
+            OnPropertyChanged(nameof(VpnButtonTip));
         }
     }
 
-    public bool AmneziaConnected => _amnezia.IsConnected();
-    public string AmneziaButtonText => AmneziaConnected ? "AMNEZIA" : "AMNEZIA";
-    public string AmneziaButtonTip => AmneziaConnected
-        ? "Amnezia активна. Нажмите, чтобы открыть клиент и отключиться"
-        : "Нажмите, чтобы открыть клиент Amnezia и выбрать локацию";
+    public bool VpnConnected => _vpn.IsConnected();
+    public string VpnButtonText => "VPN";
+    public string VpnButtonTip => VpnConnected
+        ? "VPN активен. Нажмите, чтобы открыть приложение VPN"
+        : "Нажмите, чтобы запустить VPN (выбор приложения — в Настройках)";
 
-    public async Task RefreshAmneziaAsync()
+    public string VpnSelected
+    {
+        get => _vpn.Selected;
+        set { _vpn.Selected = value; SaveSettings(); OnPropertyChanged(nameof(VpnSelected)); }
+    }
+
+    public string VpnCustomExe
+    {
+        get => _vpn.CustomExe;
+        set { _vpn.CustomExe = value; SaveSettings(); OnPropertyChanged(nameof(VpnCustomExe)); }
+    }
+
+    public System.Collections.Generic.IEnumerable<string> VpnChoices =>
+        VpnService.Known.Select(k => k.Name).Concat(new[] { "Свой файл (указать путь)…" });
+
+    public async Task RefreshVpnAsync()
     {
         try
         {
-            AmneziaStatus = _amnezia.Installed
-                ? _amnezia.StatusText()
-                : "Amnezia VPN не установлен";
+            VpnStatus = _vpn.StatusText();
         }
-        catch { AmneziaStatus = "не удалось проверить Amnezia"; }
+        catch { VpnStatus = "не удалось проверить VPN"; }
     }
 
-    /// <summary>
-    /// Клик по кругу: открывает клиент Amnezia (сам клиент подключает последнюю
-    /// локацию и показывает окно выбора сервера).
-    /// </summary>
-    public void AmneziaToggle()
+    /// <summary>Клик по кругу: запуск выбранного VPN-приложения.</summary>
+    public void VpnToggle()
     {
-        if (!_amnezia.Installed)
+        _vpn.Log = LogAdd;
+        if (!_vpn.Installed)
         {
-            AmneziaStatus = "Amnezia VPN не установлен: установите с сайта amnezia.org";
+            VpnStatus = "Выбранное VPN-приложение не найдено. Откройте «Настройки» → «VPN» и выберите другой.";
             return;
         }
+        _vpn.Launch();
+        VpnStatus = "VPN-приложение запущено: подключитесь в его окне.";
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] VPN: кнопка нажата (до этого: {(VpnConnected ? "активен" : "выключен")}).");
+    }
 
-        _amnezia.Log = LogAdd;
-        _amnezia.Launch();
-        AmneziaStatus = "Клиент Amnezia открыт: выберите локацию и нажмите подключить.";
-        LogAdd($"[{DateTime.Now:HH:mm:ss}] Amnezia: открыт клиент (статус до клика: {(AmneziaConnected ? "включён" : "выключен")}).");
+    public void BrowseVpnExe()
+    {
+        try
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Приложения (*.exe)|*.exe" };
+            if (dlg.ShowDialog() == true)
+            {
+                VpnCustomExe = dlg.FileName;
+                VpnSelected = "Свой файл (указать путь)…";
+                VpnStatus = "Выбран VPN: " + System.IO.Path.GetFileName(dlg.FileName);
+            }
+        }
+        catch (Exception ex) { VpnStatus = "Не удалось выбрать файл: " + ex.Message; }
     }
 
     // ====== Cloudflare WARP ======

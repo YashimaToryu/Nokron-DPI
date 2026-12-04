@@ -33,6 +33,8 @@ public class AppSettings
     public int BestTtl { get; set; }
     public int MtuSize { get; set; } = 1500;
     public int PrivacyMode { get; set; }
+    public string VpnSelected { get; set; } = "Amnezia VPN";
+    public string VpnCustomExe { get; set; } = "";
     public bool AnonymizeReports { get; set; } = true;
     public bool PresentationMode { get; set; }
     public int LogDaysIndex { get; set; } = 1;

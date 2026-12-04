@@ -58,22 +58,22 @@
 
                 <!-- 3. Amnezia VPN: фирменный сине-фиолетовый -->
                 <Grid Width="140" Height="140" VerticalAlignment="Center" Margin="14,0,0,0"
-                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Amnezia_Click"
-                      MouseEnter="Amnezia_Enter" MouseLeave="Amnezia_Leave"
-                      ToolTip="{Binding AmneziaButtonTip}">
-                    <Ellipse x:Name="AmneziaBg" StrokeThickness="2" Stroke="#3D5AFE">
+                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Vpn_Click"
+                      MouseEnter="Vpn_Enter" MouseLeave="Vpn_Leave"
+                      ToolTip="{Binding VpnButtonTip}">
+                    <Ellipse x:Name="VpnBg" StrokeThickness="2" Stroke="#2EB08F">
                         <Ellipse.Fill>
                             <RadialGradientBrush>
-                                <GradientStop Color="#1B1F3A" Offset="0"/>
-                                <GradientStop Color="#0D0F1E" Offset="1"/>
+                                <GradientStop Color="#102A24" Offset="0"/>
+                                <GradientStop Color="#081815" Offset="1"/>
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                     </Ellipse>
-                    <Ellipse x:Name="AmneziaRim" Stroke="#4656C9" StrokeThickness="1" Opacity="0.9" Margin="6"/>
+                    <Ellipse x:Name="VpnRim" Stroke="#3A8F7A" StrokeThickness="1" Opacity="0.9" Margin="6"/>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock Text="AMNEZIA" FontSize="15" FontWeight="Bold"
+                        <TextBlock Text="{Binding VpnButtonText}" FontSize="15" FontWeight="Bold"
                                    HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="VPN" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
+                        <TextBlock Text="Любой VPN" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
                                    Foreground="{StaticResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </Grid>
@@ -85,7 +85,7 @@
             <StackPanel Margin="0,8,0,0">
                 <TextBlock Text="{Binding WarpStatus}" HorizontalAlignment="Center" FontSize="10"
                            Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding AmneziaStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,2,0,0"
+                <TextBlock Text="{Binding VpnStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,2,0,0"
                            Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
 

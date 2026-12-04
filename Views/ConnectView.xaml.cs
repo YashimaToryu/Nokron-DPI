@@ -18,12 +18,12 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         DataContext = App.ViewModel;
         if (App.ViewModel != null)
             App.ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == "State") ApplyState(); };
-        Loaded += (_, _) => ApplyState();
+        Loaded += async (_, _) => { ApplyState(); if (App.ViewModel != null) { await App.ViewModel.RefreshVpnAsync(); await App.ViewModel.RefreshWarpAsync(); } };
     }
 
-    private void Amnezia_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void Vpn_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        App.ViewModel?.AmneziaToggle();
+        App.ViewModel?.VpnToggle();
     }
 
     private async void Warp_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -141,7 +141,7 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         if (vm == null) return;
         var state = vm.State;
         ApplyWarpFrame();
-        ApplyAmneziaFrame();
+        ApplyVpnFrame();
         var key = state.ToString();
         if (key == _pulseKey) return;
         _pulseKey = key;
@@ -228,46 +228,46 @@ public partial class ConnectView : System.Windows.Controls.UserControl
     }
 
     // ---------- Amnezia: наведение и активное состояние ----------
-    private void Amnezia_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    private void Vpn_Enter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (App.ViewModel == null || App.ViewModel.AmneziaConnected) return;
-        AmneziaBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5C, 0x6B, 0xFF));
-        AmneziaRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF));
+        if (App.ViewModel == null || App.ViewModel.VpnConnected) return;
+        VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5C, 0x6B, 0xFF));
+        VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8));
     }
 
-    private void Amnezia_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyAmneziaFrame();
+    private void Vpn_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyVpnFrame();
 
-    private void ApplyAmneziaFrame()
+    private void ApplyVpnFrame()
     {
         if (App.ViewModel == null) return;
-        var connected = App.ViewModel.AmneziaConnected;
-        AmneziaBg.Stroke = connected
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE));
-        AmneziaRim.Stroke = connected
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0x9B, 0xFF))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x46, 0x56, 0xC9));
+        var connected = App.ViewModel.VpnConnected;
+        VpnBg.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F));
+        VpnRim.Stroke = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x8F, 0x7A));
 
         if (connected)
         {
-            AmneziaBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE));
-            AmneziaBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            VpnBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F));
+            VpnBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
-                Color = System.Windows.Media.Color.FromRgb(0x3D, 0x5A, 0xFE),
+                Color = System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F),
                 BlurRadius = 40, ShadowDepth = 0, Opacity = 0.7,
             };
         }
         else
         {
-            AmneziaBg.Fill = new System.Windows.Media.RadialGradientBrush
+            VpnBg.Fill = new System.Windows.Media.RadialGradientBrush
             {
                 GradientStops =
                 {
-                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x1B, 0x1F, 0x3A), 0),
-                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x0D, 0x0F, 0x1E), 1),
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x10, 0x2A, 0x24), 0),
+                    new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromRgb(0x08, 0x18, 0x15), 1),
                 }
             };
-            AmneziaBg.Effect = null;
+            VpnBg.Effect = null;
         }
     }
 

@@ -63,6 +63,8 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         }
     }
 
+    private void BrowseVpn_Click(object sender, RoutedEventArgs e) => App.ViewModel?.BrowseVpnExe();
+
     private async void DetectProvider_Click(object sender, RoutedEventArgs e)
     {
         if (App.ViewModel != null) await App.ViewModel.DetectProviderAsync();
