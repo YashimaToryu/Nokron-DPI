@@ -230,24 +230,10 @@ public partial class ConnectView : System.Windows.Controls.UserControl
     // ---------- VPN: наведение и активное состояние ----------
     private void Vpn_Enter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (App.ViewModel == null) return;
-        if (App.ViewModel.VpnConnected)
-        {
-            // активный VPN: наведение усиливает свечение и обод
-            VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
-            VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
-            VpnBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = System.Windows.Media.Color.FromRgb(0x1E, 0x7A, 0x63),
-                BlurRadius = 50, ShadowDepth = 0, Opacity = 0.9,
-            };
-        }
-        else
-        {
-            // выключенный VPN: светлый обод, как у остальных кнопок
-            VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8));
-            VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
-        }
+        // как у двух других кнопок: подсветка только когда VPN выключен
+        if (App.ViewModel == null || App.ViewModel.VpnConnected) return;
+        VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8));
+        VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
     }
 
     private void Vpn_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyVpnFrame();
