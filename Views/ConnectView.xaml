@@ -61,7 +61,7 @@
                       Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Vpn_Click"
                       MouseEnter="Vpn_Enter" MouseLeave="Vpn_Leave"
                       ToolTip="{Binding VpnButtonTip}">
-                    <Ellipse x:Name="VpnBg" StrokeThickness="2" Stroke="#2EB08F">
+                    <Ellipse x:Name="VpnBg" StrokeThickness="2" Stroke="#2A6B5B">
                         <Ellipse.Fill>
                             <RadialGradientBrush>
                                 <GradientStop Color="#102A24" Offset="0"/>
@@ -69,12 +69,10 @@
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                     </Ellipse>
-                    <Ellipse x:Name="VpnRim" Stroke="#3A8F7A" StrokeThickness="1" Opacity="0.9" Margin="6"/>
+                    <Ellipse x:Name="VpnRim" Stroke="#31705F" StrokeThickness="1" Opacity="0.9" Margin="6"/>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
                         <TextBlock Text="{Binding VpnButtonText}" FontSize="15" FontWeight="Bold"
                                    HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Любой VPN" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
-                                   Foreground="{StaticResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>

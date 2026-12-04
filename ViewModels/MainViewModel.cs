@@ -1438,6 +1438,38 @@ public class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    // ====== Rust-ядро: быстрые замеры и анализ ======
+    private string _rustStatus = "Rust-ядро не проверялось.";
+    public string RustStatus { get => _rustStatus; set { _rustStatus = value; OnPropertyChanged(); } }
+
+    /// <summary>Быстрая проверка: STUN-RTT и TCP-connect через Rust.</summary>
+    public async Task RustProbeAsync()
+    {
+        RustStatus = "Измеряю через Rust-ядро…";
+        await Task.Run(() =>
+        {
+            var udp = RustBridge.MeasureUdp("stun.l.google.com", 19302, 3000);
+            var tcpG = RustBridge.MeasureTcp("www.google.com", 443, 4000);
+            var tcpD = RustBridge.MeasureTcp("discord.com", 443, 4000);
+            RustStatus = $"Rust: UDP STUN {udp} мс · TCP Google {tcpG} мс · TCP Discord {tcpD} мс " +
+                         (udp < 0 && tcpG < 0 ? "(ядро не загружено?)" : "");
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Rust-замеры: {RustStatus}");
+        });
+    }
+
+    /// <summary>Анализ журнала через Rust-парсер.</summary>
+    public string RustLogAnalysis()
+    {
+        var logFile = Directory.GetFiles(Path.Combine(AppPaths.UserData, "logs"), "*.log")
+            .OrderByDescending(f => f).FirstOrDefault()
+            ?? Path.Combine(AppPaths.UserData, "logs", "empty.log");
+        if (!File.Exists(logFile)) { RustStatus = "Журналов пока нет."; return ""; }
+        var json = RustBridge.ParseLog(logFile);
+        RustStatus = "Анализ журнала (Rust): " + json;
+        LogAdd($"[{DateTime.Now:HH:mm:ss}] {RustStatus}");
+        return json;
+    }
+
     // ====== Приватность ======
     private string _leakSummary = "Проверка не выполнялась.";
     public string LeakSummary { get => _leakSummary; set { _leakSummary = value; OnPropertyChanged(); } }

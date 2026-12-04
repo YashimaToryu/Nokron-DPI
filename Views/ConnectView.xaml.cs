@@ -227,12 +227,27 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         }
     }
 
-    // ---------- Amnezia: наведение и активное состояние ----------
+    // ---------- VPN: наведение и активное состояние ----------
     private void Vpn_Enter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (App.ViewModel == null || App.ViewModel.VpnConnected) return;
-        VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5C, 0x6B, 0xFF));
-        VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8));
+        if (App.ViewModel == null) return;
+        if (App.ViewModel.VpnConnected)
+        {
+            // активный VPN: наведение усиливает свечение и обод
+            VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
+            VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
+            VpnBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = System.Windows.Media.Color.FromRgb(0x1E, 0x7A, 0x63),
+                BlurRadius = 50, ShadowDepth = 0, Opacity = 0.9,
+            };
+        }
+        else
+        {
+            // выключенный VPN: светлый обод, как у остальных кнопок
+            VpnBg.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8));
+            VpnRim.Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8F, 0xE8, 0xD0));
+        }
     }
 
     private void Vpn_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ApplyVpnFrame();
@@ -243,17 +258,17 @@ public partial class ConnectView : System.Windows.Controls.UserControl
         var connected = App.ViewModel.VpnConnected;
         VpnBg.Stroke = connected
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F));
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x7A, 0x63));
         VpnRim.Stroke = connected
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6F, 0xD4, 0xB8))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x8F, 0x7A));
 
         if (connected)
         {
-            VpnBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F));
+            VpnBg.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x7A, 0x63));
             VpnBg.Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
-                Color = System.Windows.Media.Color.FromRgb(0x2E, 0xB0, 0x8F),
+                Color = System.Windows.Media.Color.FromRgb(0x1E, 0x7A, 0x63),
                 BlurRadius = 40, ShadowDepth = 0, Opacity = 0.7,
             };
         }

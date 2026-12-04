@@ -33,3 +33,6 @@ hosts.backup_*
 .idea/
 *.user
 *.suo
+
+nokron-rs/target/
+nokron-rs/Cargo.lock

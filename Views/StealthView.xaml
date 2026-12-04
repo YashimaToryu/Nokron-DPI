@@ -126,6 +126,24 @@
                 </StackPanel>
             </Border>
 
+            <!-- Rust-ядро: быстрые замеры и анализ -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Rust-ядро" FontWeight="SemiBold"/>
+                        <local:InfoIcon InfoText="Быстрый модуль на Rust (nokron_core.dll): честный UDP-RTT через STUN-запрос и TCP-connect без накладных расходов .NET, плюс мгновенный анализ журнала. Если DLL нет рядом с программой — работает обычный код."/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding RustStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Content="Замеры (Rust)" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
+                                Click="RustProbe_Click"/>
+                        <Button Content="Анализ журнала (Rust)" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
+                                Click="RustLog_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Cloudflare WARP -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>

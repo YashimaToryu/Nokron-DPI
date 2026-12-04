@@ -27,6 +27,9 @@ public partial class StealthView : System.Windows.Controls.UserControl
     private async void QuicOn_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.EnableQuicTcpAsync(); }
     private async void QuicOff_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.DisableQuicTcpAsync(); }
 
+    private async void RustProbe_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RustProbeAsync(); }
+    private void RustLog_Click(object sender, RoutedEventArgs e) { VM?.RustLogAnalysis(); }
+
     private async void WarpOn_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.WarpConnectAsync(); }
     private async void WarpOff_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.WarpDisconnectAsync(); }
     private async void WarpRefresh_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RefreshWarpAsync(); }

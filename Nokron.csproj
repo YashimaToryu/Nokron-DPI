@@ -42,6 +42,7 @@
     <None Update="winws.exe;WinDivert.dll;WinDivert64.sys;cygwin1.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="nokron-rs\target\release\nokron_core.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('nokron-rs\target\release\nokron_core.dll')" />
     <None Update="payload.zip" Visible="false" />
   </ItemGroup>
 

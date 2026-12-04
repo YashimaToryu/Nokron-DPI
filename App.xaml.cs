@@ -356,6 +356,7 @@ public partial class App : System.Windows.Application
 
 
 
+
             Dpi!.FakeSniDonor = "ya.ru";
             W("SNI args: " + Dpi!.BuildSniStrategyArgs().Substring(0, Math.Min(300, Dpi!.BuildSniStrategyArgs().Length)));
             var sniStarted = await Dpi!.StartAsync(Nokron.Services.DpiService.BuiltinSniStrategyName);
