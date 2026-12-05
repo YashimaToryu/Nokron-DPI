@@ -22,6 +22,24 @@
                     <TextBlock Text="Что умеет" FontWeight="SemiBold" Margin="0,14,0,6"/>
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" LineHeight="20"
                                Text="подбор стратегии по реальным замерам: доступность, задержка, стабильность&#10;маскировка имени сайта с автоподбором донора&#10;перевод QUIC на TCP для стабильного обхода&#10;защищённый DNS с проверкой и откатом&#10;игровой режим: захват портов игры, пороги потерь и джиттера&#10;безопасный режим для игр с античитами&#10;приоритет игровому трафику и лимит фоновым загрузкам&#10;диагностика, отчёт в архив, сброс сети&#10;история подключений и автопереключение при сбоях"/>
+
+                    <TextBlock Text="Почему так называется" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" LineHeight="20"
+                               Text="Nokron — вечный город из Elden Ring: тихий, подсвеченный луной и незаметный для тех, кто смотрит. Название и оформление придуманы для этой программы, игровые материалы и логотипы не используются."/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Помочь проекту" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21"
+                               Text="Если что-то не работает — соберите отчёт: «Инструменты» → «Отчёт о состоянии». С анонимизацией адреса, MAC и имя пользователя заменяются метками, такой отчёт можно отправлять без опасений."/>
+                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Margin="0,8,0,0"
+                               Text="Замечания и идеи — в Issues репозитория. Приложите отчёт и укажите провайдера: это ускоряет разбор."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="Открыть репозиторий" Style="{StaticResource GhostButton}"
+                                Click="OpenRepo_Click"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

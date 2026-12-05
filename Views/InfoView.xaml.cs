@@ -29,4 +29,17 @@ public partial class InfoView : System.Windows.Controls.UserControl
         }
         catch { }
     }
+
+    private void OpenRepo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "https://github.com/YashimaToryu/Nokron-DPI",
+                UseShellExecute = true,
+            });
+        }
+        catch { }
+    }
 }
