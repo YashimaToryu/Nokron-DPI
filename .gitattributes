@@ -1,0 +1,15 @@
+# Ядро на Rust (nokron_core.dll) — основной исходный код проекта, а не
+# vendor/сторонняя библиотека. Явно помечаем каталог, чтобы GitHub (Linguist)
+# всегда считал его как язык Rust по умолчанию, без ручного включения.
+nokron-rs/** linguist-detectable=true linguist-vendored=false linguist-generated=false
+
+*.rs linguist-detectable=true linguist-language=Rust
+Cargo.toml linguist-detectable=true linguist-language=TOML
+
+# Бинарные артефакты не считаем языком.
+*.ico binary
+*.png binary
+*.dll binary
+*.exe binary
+*.sys binary
+*.bin binary
