@@ -184,6 +184,40 @@ public partial class App : System.Windows.Application
                 W($"LatencyStats: avg={ls.Avg} p95={ls.P95} jitter={ls.Jitter:0.0} text={ls.Text}");
                 W("CHECK LatencyStats.p95=900: " + (ls.P95 == 900));
 
+                // --- новые модули на Rust ---
+                var t1 = Services.TargetSpec.Parse("https://rutracker.org/forum/index.php");
+                W($"target http: kind={t1.Kind} host={t1.Host} port={t1.Port}");
+                var t2 = Services.TargetSpec.Parse("1.2.3.4:27015");
+                W($"target tcp: kind={t2.Kind} host={t2.Host} port={t2.Port}");
+                W("CHECK target http: " + (t1.Kind == Services.TargetKind.Http && t1.Host == "rutracker.org" && t1.Port == 443));
+                W("CHECK target tcp: " + (t2.Kind == Services.TargetKind.Tcp && t2.Host == "1.2.3.4" && t2.Port == 27015));
+                var badTarget = false;
+                try { Services.TargetSpec.Parse("это не адрес"); } catch (ArgumentException) { badTarget = true; }
+                W("CHECK target мусор отклонён: " + badTarget);
+
+                var ss = new Services.StrategyScore
+                {
+                    Availability = 50,
+                    LatencyMs = (long)new long[] { 120, 130, 125, 140, 135 }.Average(),
+                };
+                var fastScore = RustBridge.ScoreStrategy(new long[] { 120, 130, 125, 140, 135 }, 5, 5);
+                W("score_strategy raw: " + RustBridge.LastError);
+                W($"score_strategy: total={fastScore?.Total} speed={fastScore?.Speed} stability={fastScore?.Stability} latency={fastScore?.Latency}");
+                W("CHECK score_strategy total>=90: " + (fastScore != null && fastScore.Total >= 90));
+                W("CHECK score_strategy пусто: " + (RustBridge.ScoreStrategy(Array.Empty<long>(), 5, 0)?.Total == 0));
+
+                var gs = RustBridge.ScoreGame(new long[] { 40, 42, 45, 48, 50 }, 0);
+                W($"score_game: total={gs?.Total} p50={gs?.P50} p95={gs?.P95} jitter={gs?.Jitter:0.0} dq={gs?.Disqualified}");
+                W("CHECK score_game ok: " + (gs != null && !gs.Disqualified && gs.Total > 50));
+                var gsLoss = RustBridge.ScoreGame(Array.Empty<long>(), 10);
+                W("CHECK score_game нет ответов -> дисквал: " + (gsLoss != null && gsLoss.Disqualified));
+
+                var items = new[] { "general (ALT).bat", "general (EXP).bat", "general (SIMPLE FAKE).bat", "general (FAKE TLS AUTO).bat", "general.bat" };
+                var ordered = RustBridge.OrderSmart(items, null, null, new[] { "general (ALT).bat", "general (SIMPLE FAKE).bat" });
+                W("order_smart: " + string.Join(" | ", ordered ?? new List<string>()));
+                W("CHECK order_smart сохранил все: " + (ordered != null && ordered.Count == items.Length));
+                W("CHECK order_smart пресет первым: " + (ordered != null && ordered.Count > 0 && ordered[0] == "general (ALT).bat"));
+
                 W("ГОТОВО");
             }
             catch (Exception ex) { W("ОШИБКА: " + ex); }

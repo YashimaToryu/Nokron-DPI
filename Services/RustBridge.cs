@@ -59,6 +59,22 @@ public static class RustBridge
     private static extern IntPtr nokron_anonymize([MarshalAs(UnmanagedType.LPUTF8Str)] string input);
 
     [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_parse_target([MarshalAs(UnmanagedType.LPUTF8Str)] string input);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_score_strategy(long[] times, UIntPtr len, uint probes, uint ok);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_score_game(long[] latencies, UIntPtr len, uint failures);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_order_smart(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string items,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string histBest,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string histScores,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string preset);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void nokron_free_string(IntPtr ptr);
 
     /// <summary>Читает C-строку (UTF-8) и освобождает память через nokron_free_string.</summary>
@@ -175,6 +191,69 @@ public static class RustBridge
             return string.IsNullOrEmpty(result) ? text : result;
         }
         catch { return text; }
+    }
+
+    /// <summary>Разбор адреса цели (сайт или host:port) на Rust. null — если не удалось или DLL нет.</summary>
+    public static Nokron.Services.TargetParse? ParseTarget(string input)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var json = ConsumeString(nokron_parse_target(input ?? ""));
+            return Nokron.Services.TargetParse.Parse(json);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Последняя ошибка вызова Rust (для диагностики).</summary>
+    public static string LastError = "";
+
+    /// <summary>Оценка стратегии на Rust. null — если DLL нет или формат не распознан.</summary>
+    public static Nokron.Services.StrategyScoreResult? ScoreStrategy(IReadOnlyList<long> times, int probes, int ok)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var arr = new long[times.Count];
+            for (var i = 0; i < arr.Length; i++) arr[i] = times[i];
+            var json = ConsumeString(nokron_score_strategy(arr, (UIntPtr)(uint)arr.Length, (uint)probes, (uint)ok));
+            LastError = "json=" + json;
+            return Nokron.Services.StrategyScoreResult.Parse(json);
+        }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Игровая оценка стратегии на Rust. null — если DLL нет или формат не распознан.</summary>
+    public static Nokron.Services.GameScoreResult? ScoreGame(IReadOnlyList<long> latencies, int failures)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var arr = new long[latencies.Count];
+            for (var i = 0; i < arr.Length; i++) arr[i] = latencies[i];
+            var json = ConsumeString(nokron_score_game(arr, (UIntPtr)(uint)arr.Length, (uint)failures));
+            LastError = "json=" + json;
+            return Nokron.Services.GameScoreResult.Parse(json);
+        }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Перестановка стратегий на Rust. null — если DLL нет.</summary>
+    public static List<string>? OrderSmart(
+        IReadOnlyList<string> items, string? histBest, IEnumerable<KeyValuePair<string, int>>? histScores, IReadOnlyList<string>? preset)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var itemsText = string.Join("\n", items);
+            var scoresText = string.Join("\n", (histScores ?? Enumerable.Empty<KeyValuePair<string, int>>())
+                .Select(kv => kv.Key + "\t" + kv.Value));
+            var presetText = string.Join("\n", preset ?? Array.Empty<string>());
+            var outText = ConsumeString(nokron_order_smart(itemsText, histBest ?? "", scoresText, presetText));
+            if (string.IsNullOrEmpty(outText)) return null;
+            return outText.Split('\n').Where(s => s.Length > 0).ToList();
+        }
+        catch { return null; }
     }
 }
 
@@ -319,5 +398,108 @@ public sealed class DomainScan
             Invalid = invalid,
             Normalized = normalized,
         };
+    }
+}
+
+/// <summary>Разобранный адрес цели (результат ядра на Rust).</summary>
+public sealed class TargetParse
+{
+    public string Kind { get; init; } = string.Empty;   // "http" | "tcp"
+    public string Host { get; init; } = string.Empty;
+    public int Port { get; init; }
+    public string Url { get; init; } = string.Empty;
+    public string? Error { get; init; }
+
+    public static TargetParse? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (r.TryGetProperty("error", out var err))
+                return new TargetParse { Error = err.GetString() ?? "" };
+            if (!r.TryGetProperty("host", out var hostEl)) return null;
+            return new TargetParse
+            {
+                Kind = r.TryGetProperty("kind", out var k) ? (k.GetString() ?? "") : "",
+                Host = hostEl.GetString() ?? "",
+                Port = r.TryGetProperty("port", out var p) ? p.GetInt32() : 0,
+                Url = r.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "",
+            };
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Оценка стратегии из ядра на Rust.</summary>
+public sealed class StrategyScoreResult
+{
+    public int Successes { get; init; }
+    public int Availability { get; init; }
+    public int Speed { get; init; }
+    public int Stability { get; init; }
+    public int Total { get; init; }
+    public long Latency { get; init; }
+    public double Jitter { get; init; }
+
+    public static StrategyScoreResult? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("total", out var t)) return null;
+            return new StrategyScoreResult
+            {
+                Successes = r.TryGetProperty("successes", out var s) ? s.GetInt32() : 0,
+                Availability = r.TryGetProperty("availability", out var a) ? a.GetInt32() : 0,
+                Speed = r.TryGetProperty("speed", out var sp) ? sp.GetInt32() : 0,
+                Stability = r.TryGetProperty("stability", out var st) ? st.GetInt32() : 0,
+                Total = t.GetInt32(),
+                Latency = r.TryGetProperty("latency", out var l) ? l.GetInt64() : 0,
+                Jitter = r.TryGetProperty("jitter", out var j) ? j.GetDouble() : 0,
+            };
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Игровая оценка стратегии из ядра на Rust.</summary>
+public sealed class GameScoreResult
+{
+    public int Sent { get; init; }
+    public int Received { get; init; }
+    public double Loss { get; init; }
+    public long P50 { get; init; }
+    public long P95 { get; init; }
+    public double Jitter { get; init; }
+    public bool Disqualified { get; init; }
+    public string Reason { get; init; } = string.Empty;
+    public int Total { get; init; }
+
+    public static GameScoreResult? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("total", out var t)) return null;
+            return new GameScoreResult
+            {
+                Sent = r.TryGetProperty("sent", out var s) ? s.GetInt32() : 0,
+                Received = r.TryGetProperty("received", out var rc) ? rc.GetInt32() : 0,
+                Loss = r.TryGetProperty("loss", out var lo) ? lo.GetDouble() : 0,
+                P50 = r.TryGetProperty("p50", out var p50) ? p50.GetInt64() : 0,
+                P95 = r.TryGetProperty("p95", out var p95) ? p95.GetInt64() : 0,
+                Jitter = r.TryGetProperty("jitter", out var j) ? j.GetDouble() : 0,
+                Disqualified = r.TryGetProperty("disqualified", out var d) && d.GetBoolean(),
+                Reason = r.TryGetProperty("reason", out var rs) ? (rs.GetString() ?? "") : "",
+                Total = t.GetInt32(),
+            };
+        }
+        catch { return null; }
     }
 }

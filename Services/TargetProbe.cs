@@ -28,6 +28,19 @@ public class TargetSpec
         var s = (input ?? string.Empty).Trim().Trim('"', '\'');
         if (s.Length == 0) throw new ArgumentException("Пустой адрес");
 
+        // Основной разбор — быстрым ядром на Rust; C#-логика ниже остаётся резервом.
+        var fast = RustBridge.ParseTarget(s);
+        if (fast != null)
+        {
+            if (!string.IsNullOrEmpty(fast.Error)) throw new ArgumentException(fast.Error);
+            if (!string.IsNullOrEmpty(fast.Host))
+            {
+                if (fast.Kind == "tcp")
+                    return new TargetSpec { Raw = s, Kind = TargetKind.Tcp, Host = fast.Host, Port = fast.Port };
+                return new TargetSpec { Raw = s, Kind = TargetKind.Http, Url = fast.Url, Host = fast.Host, Port = fast.Port };
+            }
+        }
+
         if (Regex.IsMatch(s, @"^https?://", RegexOptions.IgnoreCase))
         {
             var uri = new Uri(s);

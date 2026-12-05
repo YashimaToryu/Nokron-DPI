@@ -440,6 +440,319 @@ fn hash6(s: &str) -> u32 {
 }
 
 // ---------------------------------------------------------------------------
+// Разбор адреса цели (сайт или host:port)
+// ---------------------------------------------------------------------------
+
+/// Разбор адреса: ссылка http(s)://…, host:port или просто домен.
+/// Возвращает JSON: {kind:"http"|"tcp", host, port, url} либо {error}.
+#[no_mangle]
+pub extern "C" fn nokron_parse_target(input: *const c_char) -> *mut c_char {
+    let raw = cstr_to_string(input);
+    let s = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    if s.is_empty() {
+        return to_cstr(r#"{"error":"Пустой адрес"}"#.to_string());
+    }
+
+    let lower = s.to_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        let https = lower.starts_with("https://");
+        let after = &s[s.find("://").unwrap() + 3..];
+        let end = after.find(|c| c == '/' || c == '?' || c == '#').unwrap_or(after.len());
+        let hostport = &after[..end];
+        let (host, mut port) = split_host_port(hostport);
+        if host.is_empty() {
+            return to_cstr(r#"{"error":"Не удалось определить хост"}"#.to_string());
+        }
+        if port == 0 {
+            port = if https { 443 } else { 80 };
+        }
+        return to_cstr(format!(
+            r#"{{"kind":"http","host":"{}","port":{},"url":"{}"}}"#,
+            json_escape(&host),
+            port,
+            json_escape(s)
+        ));
+    }
+
+    if let Some((host, port)) = host_port_only(s) {
+        return to_cstr(format!(
+            r#"{{"kind":"tcp","host":"{}","port":{}}}"#,
+            json_escape(&host),
+            port
+        ));
+    }
+
+    if s.contains(' ') || !s.contains('.') {
+        return to_cstr(r#"{"error":"Не похоже на адрес сайта или host:port"}"#.to_string());
+    }
+
+    to_cstr(format!(
+        r#"{{"kind":"http","host":"{}","port":443,"url":"https://{}"}}"#,
+        json_escape(s),
+        json_escape(s)
+    ))
+}
+
+/// Делит "host[:port]" на части; порт 0, если его нет или он некорректен.
+fn split_host_port(hostport: &str) -> (String, u16) {
+    if let Some(pos) = hostport.rfind(':') {
+        let tail = &hostport[pos + 1..];
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(p) = tail.parse::<u32>() {
+                if (1..=65535).contains(&p) {
+                    return (hostport[..pos].to_string(), p as u16);
+                }
+            }
+        }
+    }
+    (hostport.to_string(), 0)
+}
+
+/// Строгий разбор "host:port" (без схемы, путей и пробелов).
+fn host_port_only(s: &str) -> Option<(String, u16)> {
+    if s.contains('/') || s.contains(' ') {
+        return None;
+    }
+    let pos = s.rfind(':')?;
+    let host = &s[..pos];
+    let tail = &s[pos + 1..];
+    if host.is_empty() || tail.is_empty() || tail.len() > 5 {
+        return None;
+    }
+    if !tail.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let p: u32 = tail.parse().ok()?;
+    if !(1..=65535).contains(&p) {
+        return None;
+    }
+    Some((host.to_string(), p as u16))
+}
+
+// ---------------------------------------------------------------------------
+// Оценка стратегии (0..100)
+// ---------------------------------------------------------------------------
+
+/// Оценка стратегии по серии успешных замеров. Вход — массив i64 (мс),
+/// число попыток probes и число успехов ok.
+/// Возвращает JSON: {successes, availability, speed, stability, total, latency, jitter}.
+#[no_mangle]
+pub extern "C" fn nokron_score_strategy(
+    times: *const i64,
+    len: usize,
+    probes: u32,
+    ok: u32,
+) -> *mut c_char {
+    let mut v: Vec<i64> = if times.is_null() || len == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(times, len) }
+            .iter()
+            .copied()
+            .filter(|x| *x >= 0)
+            .collect()
+    };
+
+    let availability: i32 = if ok > 0 { 50 } else { 0 };
+    let mut latency: i64 = 0;
+    let mut jitter: f64 = 0.0;
+    let mut speed: i32 = 0;
+    let mut stability: i32 = 0;
+
+    if !v.is_empty() {
+        v.sort_unstable();
+        let mean = v.iter().map(|x| *x as f64).sum::<f64>() / v.len() as f64;
+        latency = mean as i64;
+        jitter = v
+            .iter()
+            .map(|x| (*x as f64 - latency as f64).abs())
+            .sum::<f64>()
+            / v.len() as f64;
+
+        // скорость: 30 баллов при <150 мс, 0 при >600 мс
+        let sp = (600i64 - latency) as f64 / 450.0 * 30.0;
+        speed = sp.clamp(0.0, 30.0) as i32;
+
+        // стабильность: доля успешных (до 20) минус штраф за джиттер
+        let st = ok as f64 / probes.max(1) as f64 * 20.0 - (10.0f64).min(jitter / 15.0);
+        stability = st.clamp(0.0, 20.0) as i32;
+    }
+
+    let total = availability + speed + stability;
+    to_cstr(format!(
+        r#"{{"successes":{},"availability":{},"speed":{},"stability":{},"total":{},"latency":{},"jitter":{:.1}}}"#,
+        ok, availability, speed, stability, total, latency, jitter
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Оценка стратегии для игры (жёсткие пороги потерь и джиттера)
+// ---------------------------------------------------------------------------
+
+const GAME_MAX_LOSS_PERCENT: f64 = 1.0;
+const GAME_MAX_JITTER_MS: f64 = 15.0;
+
+/// Игровая оценка по серии UDP-замеров: потеря пакетов > 1 % — дисквалификация,
+/// джиттер > 15 мс — штраф 50 баллов.
+#[no_mangle]
+pub extern "C" fn nokron_score_game(
+    latencies: *const i64,
+    len: usize,
+    failures: u32,
+) -> *mut c_char {
+    let mut v: Vec<i64> = if latencies.is_null() || len == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(latencies, len) }
+            .iter()
+            .copied()
+            .filter(|x| *x >= 0)
+            .collect()
+    };
+
+    let sent = v.len() as u64 + failures as u64;
+    let received = v.len() as u64;
+    let loss = if sent == 0 {
+        100.0
+    } else {
+        failures as f64 * 100.0 / sent as f64
+    };
+
+    if v.is_empty() {
+        return to_cstr(format!(
+            r#"{{"sent":{},"received":0,"loss":100.0,"p50":0,"p95":0,"jitter":0.0,"disqualified":true,"reason":"нет ответов","total":0}}"#,
+            sent
+        ));
+    }
+
+    v.sort_unstable();
+    let n = v.len();
+    let mean = v.iter().map(|x| *x as f64).sum::<f64>() / n as f64;
+    let p50 = v[(((n as f64 * 0.50).ceil() as usize).max(1) - 1).min(n - 1)];
+    let p95 = v[(((n as f64 * 0.95).ceil() as usize).max(1) - 1).min(n - 1)];
+    let jitter = v.iter().map(|x| (*x as f64 - mean).abs()).sum::<f64>() / n as f64;
+
+    // ЖЁСТКОЕ правило №1: потери выше порога — сразу мимо
+    if loss > GAME_MAX_LOSS_PERCENT {
+        return to_cstr(format!(
+            r#"{{"sent":{},"received":{},"loss":{:.1},"p50":{},"p95":{},"jitter":{:.1},"disqualified":true,"reason":"потери {:.1}% > {}%","total":0}}"#,
+            sent, received, loss, p50, p95, jitter, loss, GAME_MAX_LOSS_PERCENT
+        ));
+    }
+
+    let latency_part = ((200 - p95) as f64 / 200.0 * 70.0).clamp(0.0, 70.0);
+    let stability_part = ((GAME_MAX_JITTER_MS - jitter) / GAME_MAX_JITTER_MS * 30.0).clamp(0.0, 30.0);
+
+    // ЖЁСТКОЕ правило №2: большой джиттер — штраф 50 баллов
+    let penalty = if jitter > GAME_MAX_JITTER_MS { 50.0 } else { 0.0 };
+    let total = (latency_part + stability_part - penalty).clamp(0.0, 100.0) as i32;
+    let reason = if penalty > 0.0 {
+        format!("джиттер {:.0} мс > {} мс", jitter, GAME_MAX_JITTER_MS)
+    } else {
+        String::new()
+    };
+
+    to_cstr(format!(
+        r#"{{"sent":{},"received":{},"loss":{:.1},"p50":{},"p95":{},"jitter":{:.1},"disqualified":false,"reason":"{}","total":{}}}"#,
+        sent, received, loss, p50, p95, jitter, json_escape(&reason), total
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Умная очередь стратегий
+// ---------------------------------------------------------------------------
+
+/// Переставляет стратегии: сначала история провайдера, затем пресет, затем
+/// «дешёвые» (SIMPLE/FAKE/AUTO) и ALT, в конце остальные.
+/// Вход: items — имена через \n; hist_best — лучшая из истории или "";
+/// hist_scores — строки "имя\tscore"; preset — имена через \n.
+/// Возвращает переставленные имена через \n.
+#[no_mangle]
+pub extern "C" fn nokron_order_smart(
+    items: *const c_char,
+    hist_best: *const c_char,
+    hist_scores: *const c_char,
+    preset: *const c_char,
+) -> *mut c_char {
+    let items_s = cstr_to_string(items);
+    let best = cstr_to_string(hist_best).trim().to_string();
+    let scores_s = cstr_to_string(hist_scores);
+    let preset_s = cstr_to_string(preset);
+
+    let mut list: Vec<String> = items_s
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+
+    let mut hist: Vec<(String, i64)> = Vec::new();
+    for line in scores_s.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(pos) = line.rfind('\t') {
+            let name = &line[..pos];
+            let score: i64 = line[pos + 1..].trim().parse().unwrap_or(0);
+            hist.push((name.to_string(), score));
+        }
+    }
+
+    let preset: Vec<String> = preset_s
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+
+    fn take(list: &mut Vec<String>, result: &mut Vec<String>, name: &str) {
+        if let Some(pos) = list.iter().position(|x| x == name) {
+            let v = list.remove(pos);
+            result.push(v);
+        }
+    }
+
+    let mut result: Vec<String> = Vec::new();
+
+    // 1) накопленная статистика главнее любых догадок
+    let history_ready = !best.is_empty() && hist.len() >= 2;
+    if history_ready {
+        take(&mut list, &mut result, &best);
+        hist.sort_by(|a, b| b.1.cmp(&a.1));
+        for (name, _) in &hist {
+            take(&mut list, &mut result, name);
+        }
+    } else if !preset.is_empty() {
+        // 2) пресет провайдера — стартовая гипотеза, когда истории ещё нет
+        for name in &preset {
+            take(&mut list, &mut result, name);
+        }
+    }
+
+    let cheap: Vec<String> = list
+        .iter()
+        .filter(|s| {
+            let u = s.to_uppercase();
+            u.contains("SIMPLE") || u.contains("FAKE") || u.contains("AUTO")
+        })
+        .cloned()
+        .collect();
+    for name in &cheap {
+        take(&mut list, &mut result, name);
+    }
+
+    let alt: Vec<String> = list
+        .iter()
+        .filter(|s| s.to_uppercase().contains("ALT"))
+        .cloned()
+        .collect();
+    for name in &alt {
+        take(&mut list, &mut result, name);
+    }
+
+    result.extend(list);
+    to_cstr(result.join("\n"))
+}
+
+// ---------------------------------------------------------------------------
 // Служебное
 // ---------------------------------------------------------------------------
 

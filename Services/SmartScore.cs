@@ -150,6 +150,18 @@ public static class SmartScore
         score.Successes = ok;
         score.Availability = ok > 0 ? 50 : 0;
 
+        // Баллы считает быстрый ядро на Rust; C#-формулы ниже — резерв.
+        var fast = RustBridge.ScoreStrategy(times, Probes, ok);
+        if (fast != null)
+        {
+            score.Availability = fast.Availability;
+            score.Speed = fast.Speed;
+            score.Stability = fast.Stability;
+            score.LatencyMs = fast.Latency;
+            score.JitterMs = fast.Jitter;
+            return score;
+        }
+
         if (times.Count > 0)
         {
             score.LatencyMs = (long)times.Average();
@@ -186,6 +198,15 @@ public static class SmartScore
         // 1) накопленная статистика главнее любых догадок:
         //    после 2 успешных подборов порядок задаёт история
         var historyReady = history?.Best != null && (history.Scores?.Count ?? 0) >= 2;
+
+        // Быстрая перестановка ядром на Rust; при отсутствии DLL — та же логика ниже.
+        var fast = RustBridge.OrderSmart(
+            list,
+            historyReady ? history!.Best : null,
+            historyReady ? history!.Scores : null,
+            ProviderProfile.For(providerKey)?.Preferred);
+        if (fast != null && fast.Count == list.Count) return fast;
+
         if (historyReady)
         {
             Take(history!.Best!);
@@ -266,6 +287,23 @@ public static class GameScoring
     public static GameScore Evaluate(string strategy, List<long> latencies, int failures)
     {
         var score = new GameScore { Strategy = strategy };
+
+        // Оценку считает быстрый ядро на Rust; C#-формулы ниже — резерв.
+        var fast = RustBridge.ScoreGame(latencies, failures);
+        if (fast != null)
+        {
+            score.Sent = fast.Sent;
+            score.Received = fast.Received;
+            score.LossPercent = fast.Loss;
+            score.P50 = fast.P50;
+            score.P95 = fast.P95;
+            score.Jitter = fast.Jitter;
+            score.Disqualified = fast.Disqualified;
+            score.Reason = fast.Reason;
+            score.Total = fast.Total;
+            return score;
+        }
+
         var sent = latencies.Count + failures;
         score.Sent = sent;
         score.Received = latencies.Count;
