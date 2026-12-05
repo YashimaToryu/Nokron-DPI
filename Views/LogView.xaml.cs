@@ -1,24 +1,73 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Collections.Specialized;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Nokron.ViewModels;
 
 namespace Nokron.Views;
 
 public partial class LogView : System.Windows.Controls.UserControl
 {
+    // Прокрутка вниз откладывается: раньше ScrollIntoView вызывался прямо внутри
+    // CollectionChanged и синхронно запускал UpdateLayout, из-за чего генератор
+    // контейнеров WPF падал с «ItemsControl is inconsistent». Плюс флаг _pending
+    // склеивает пачку добавлений в одно обновление раскладки.
+    private bool _pending;
+    private bool _hooked;
+    private ScrollViewer? _scroll;
+
     public LogView()
     {
         InitializeComponent();
         DataContext = App.ViewModel;
-        if (App.ViewModel != null)
+        Hook();
+        Loaded += (_, _) => Hook();
+        Unloaded += (_, _) => Unhook();
+    }
+
+    private void Hook()
+    {
+        if (_hooked || App.ViewModel == null) return;
+        App.ViewModel.Log.CollectionChanged += OnLogChanged;
+        _hooked = true;
+    }
+
+    private void Unhook()
+    {
+        if (!_hooked || App.ViewModel == null) return;
+        App.ViewModel.Log.CollectionChanged -= OnLogChanged;
+        _hooked = false;
+    }
+
+    private void OnLogChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_pending) return;
+        _pending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            App.ViewModel.Log.CollectionChanged += (_, _) =>
+            _pending = false;
+            try
             {
-                if (LogBox.Items.Count > 0)
-                    LogBox.ScrollIntoView(LogBox.Items[LogBox.Items.Count - 1]);
-            };
+                if (!IsLoaded) return;
+                _scroll ??= FindScrollViewer(LogBox);
+                if (_scroll != null) _scroll.ScrollToEnd();
+            }
+            catch { }
+        }));
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            var nested = FindScrollViewer(child);
+            if (nested != null) return nested;
         }
+        return null;
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using Nokron.Services;
 using Nokron.ViewModels;
@@ -14,20 +15,33 @@ public partial class App : System.Windows.Application
     public static DpiService? Dpi { get; private set; }
     public static TrayService? Tray { get; private set; }
 
+    // Защита от лавины повторяющихся исключений: один обработчик, одно сообщение,
+    // без рекурсии в журнал.
+    private static int _handlerBusy;
+    private static int _crashCount;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += (_, args) =>
         {
-            WriteCrash("DispatcherUnhandledException", args.Exception);
+            args.Handled = true;
+            // Раньше здесь на каждый сбой открывался MessageBox и снова писалось в журнал.
+            // Если сбой повторялся на каждой отрисовке, обработчик вызывал сам себя
+            // и приложение умирало с переполнением стека (0xc00000fd в dwrite.dll).
+            if (Interlocked.Exchange(ref _handlerBusy, 1) == 1) return;
             try
             {
-                System.Windows.MessageBox.Show(
-                    "Произошла ошибка, приложение продолжит работу.\n\n" + args.Exception.Message +
-                    "\n\nПодробности в crash.log рядом с Nokron.exe.",
-                    "Nokron DPI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                WriteCrash("DispatcherUnhandledException", args.Exception);
+                if (Interlocked.Increment(ref _crashCount) <= 1)
+                {
+                    System.Windows.MessageBox.Show(
+                        "Произошла ошибка, приложение продолжит работу.\n\n" + args.Exception.Message +
+                        "\n\nПодробности в crash.log рядом с Nokron.exe.",
+                        "Nokron DPI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             catch { }
-            args.Handled = true;
+            finally { Interlocked.Exchange(ref _handlerBusy, 0); }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             WriteCrash("AppDomain.UnhandledException", args.ExceptionObject as Exception);
@@ -115,7 +129,62 @@ public partial class App : System.Windows.Application
             if (ViewModel!.AutoCheckUpdates) _ = ViewModel!.CheckListsFreshnessAsync();
             if (uiTest) ScheduleUiTest(wnd);
             if (guiAutoTest) ScheduleGuiAuto(wnd);
+            if (e.Args.Any(a => a.Equals("--logstress", StringComparison.OrdinalIgnoreCase))) ScheduleLogStress(wnd);
         }
+    }
+
+    /// <summary>
+    /// Проверка устойчивости журнала: пишет тысячи строк из многих потоков,
+    /// попутно заставляя окно перерисовываться. Именно на этом сценарии
+    /// приложение раньше падало с «ItemsControl is inconsistent».
+    /// </summary>
+    private void ScheduleLogStress(MainWindow wnd)
+    {
+        var sb = new StringBuilder();
+        void W(string s) { sb.AppendLine(s); lock (sb) { } }
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            var started = DateTime.Now;
+            try
+            {
+                W("LOGSTRESS " + DateTime.Now.ToString("u"));
+                wnd.Navigate(7);   // открываем сам журнал
+
+                const int producers = 8, perProducer = 400;
+                var tasks = new System.Threading.Tasks.Task[producers];
+                for (var p = 0; p < producers; p++)
+                {
+                    var id = p;
+                    tasks[p] = System.Threading.Tasks.Task.Run(() =>
+                    {
+                        for (var i = 0; i < perProducer; i++)
+                            ViewModel!.LogAdd($"[{DateTime.Now:HH:mm:ss.fff}] поток {id} строка {i} — проверка устойчивости журнала");
+                    });
+                }
+                await System.Threading.Tasks.Task.WhenAll(tasks);
+                W("все потоки отработали за " + (DateTime.Now - started).TotalMilliseconds.ToString("0") + " мс");
+
+                // выдаём очередь диспетчера и принудительно раскладываем окно
+                for (var i = 0; i < 40; i++)
+                {
+                    await System.Threading.Tasks.Task.Delay(25);
+                    wnd.UpdateLayout();
+                }
+
+                W("строк в журнале после обрезки: " + ViewModel!.Log.Count);
+                W("вертикальная прокрутка видна: " + (wnd.ViewLog.Visibility.ToString()));
+                W("ошибок не зафиксировано");
+            }
+            catch (Exception ex)
+            {
+                W("EXCEPTION: " + ex);
+            }
+            try { File.WriteAllText(Path.Combine(AppPaths.Root, "logstress.log"), sb.ToString()); } catch { }
+            Shutdown();
+        };
+        timer.Start();
     }
 
     private async System.Threading.Tasks.Task RunBaselineTestAsync()

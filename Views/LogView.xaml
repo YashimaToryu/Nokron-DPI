@@ -19,9 +19,16 @@
         </Grid>
 
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0">
+            <!-- Виртуализация отключена намеренно: журнал обновляется очень часто,
+                 а VirtualizingStackPanel при этом падает с «ItemsControl is inconsistent».
+                 Небольшой список строк держать в памяти дешевле, чем ловить этот сбой. -->
             <ListBox x:Name="LogBox" FontFamily="Consolas" FontSize="12" ItemsSource="{Binding Log}"
                      Background="Transparent" BorderThickness="0" Foreground="#C8CDD2"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                     VirtualizingPanel.IsVirtualizing="False"
+                     VirtualizingPanel.VirtualizationMode="Standard"
+                     ScrollViewer.CanContentScroll="False"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
         </Border>
     </Grid>
 </UserControl>

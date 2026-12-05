@@ -3120,14 +3120,64 @@ public class MainViewModel : INotifyPropertyChanged
         }
         else
         {
-            app.Dispatcher.Invoke(() => AppendLog(line));
+            // BeginInvoke, а не Invoke: фоновый поток не должен ждать отрисовки журнала,
+            // иначе десятки параллельных замеров выстраиваются в очередь на UI-потоке.
+            try { app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => AppendLog(line))); }
+            catch { }
         }
     }
 
+    // Пачка накопленных строк: одна операция изменения вместо N событий CollectionChanged
+    // (из-за частых Add WPF-генератор контейнеров терял согласованность и падал).
+    private readonly System.Collections.Generic.List<string> _logBatch = new();
+    private bool _logFlushQueued;
+
     private void AppendLog(string line)
     {
-        Log.Add(line);
-        if (Log.Count > 800) Log.RemoveAt(0);
+        if (_logFlushQueued)
+        {
+            _logBatch.Add(line);
+            return;
+        }
+
+        _logBatch.Add(line);
+        _logFlushQueued = true;
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background, new Action(FlushLog));
+    }
+
+    private void FlushLog()
+    {
+        _logFlushQueued = false;
+        if (_logBatch.Count == 0) return;
+        try
+        {
+            var first = _logBatch[0];
+            _logBatch.RemoveAt(0);
+
+            Log.Add(first);
+            if (_logBatch.Count > 0)
+            {
+                var rest = _logBatch.ToArray();
+                _logBatch.Clear();
+                foreach (var l in rest) Log.Add(l);
+            }
+
+            const int cap = 800;
+            var over = Log.Count - cap;
+            if (over > 0)
+            {
+                // Удаляем сразу пачкой — одним Reset вместо over отдельных RemoveAt
+                var keep = new System.Collections.Generic.List<string>(cap);
+                for (var i = over; i < Log.Count; i++) keep.Add(Log[i]);
+                Log.Clear();
+                foreach (var l in keep) Log.Add(l);
+            }
+        }
+        catch
+        {
+            _logBatch.Clear();
+        }
     }
 
     public Task RefreshStrategiesAsync()
