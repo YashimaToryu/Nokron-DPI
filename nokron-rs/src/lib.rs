@@ -1,30 +1,165 @@
-//! Nokron core — продолжение переноса логики в Rust:
-//! статистика задержек, нормализация доменов, анонимизация.
+//! Nokron core — быстрые сетевые замеры, анализ журнала, статистика задержек,
+//! нормализация доменов и анонимизация отчётов.
 
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_long};
+use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
+use std::os::raw::c_char;
+use std::time::{Duration, Instant};
 
-/// Статистика по замерам задержек (мс). Вход — массив i64.
+// ---------------------------------------------------------------------------
+// Сетевые замеры
+// ---------------------------------------------------------------------------
+
+/// Разрешает (host, port) в первый SocketAddr.
+fn resolve(host: &str, port: u16) -> Option<std::net::SocketAddr> {
+    (host, port).to_socket_addrs().ok()?.next()
+}
+
+/// TCP-connect замер с DNS-резолвом: миллисекунды или -1.
+#[no_mangle]
+pub extern "C" fn nokron_measure_tcp(host: *const c_char, port: u16, timeout_ms: u32) -> i64 {
+    let host = unsafe { CStr::from_ptr(host) }.to_string_lossy().into_owned();
+    let addr = match resolve(&host, port) {
+        Some(a) => a,
+        None => return -1,
+    };
+    let start = Instant::now();
+    match TcpStream::connect_timeout(&addr, Duration::from_millis(timeout_ms as u64)) {
+        Ok(_) => start.elapsed().as_millis() as i64,
+        Err(_) => -1,
+    }
+}
+
+/// STUN-binding UDP-RTT с DNS-резолвом: миллисекунды или -1.
+#[no_mangle]
+pub extern "C" fn nokron_measure_udp(host: *const c_char, port: u16, timeout_ms: u32) -> i64 {
+    let host = unsafe { CStr::from_ptr(host) }.to_string_lossy().into_owned();
+    let remote = match resolve(&host, port) {
+        Some(a) => a,
+        None => return -1,
+    };
+
+    let socket = match UdpSocket::bind("0.0.0.0:0") {
+        Ok(s) => s,
+        Err(_) => return -1,
+    };
+    if socket.connect(remote).is_err() {
+        return -1;
+    }
+    let _ = socket.set_read_timeout(Some(Duration::from_millis(timeout_ms as u64)));
+
+    let mut req = [0u8; 20];
+    req[1] = 0x01;
+    req[4..8].copy_from_slice(&0x2112A442u32.to_be_bytes());
+    for (i, b) in req[8..20].iter_mut().enumerate() {
+        *b = (i as u8).wrapping_mul(7);
+    }
+
+    let start = Instant::now();
+    if socket.send(&req).is_err() {
+        return -1;
+    }
+    let mut buf = [0u8; 64];
+    loop {
+        match socket.recv(&mut buf) {
+            Ok(n) if n >= 20 => break start.elapsed().as_millis() as i64,
+            Ok(_) => continue,
+            Err(_) => break -1i64,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Анализ журнала
+// ---------------------------------------------------------------------------
+
+/// Анализ журнала: JSON {total, errors, warnings, first, last}.
+#[no_mangle]
+pub extern "C" fn nokron_parse_log(path: *const c_char) -> *mut c_char {
+    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(e) => {
+            let err = format!(r#"{{"error":"{}"}}"#, json_escape(&e.to_string()));
+            return to_cstr(err);
+        }
+    };
+
+    let mut total = 0u64;
+    let mut errors = 0u64;
+    let mut warnings = 0u64;
+    let mut first_ts: Option<&str> = None;
+    let mut last_ts: Option<&str> = None;
+
+    for line in content.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        total += 1;
+        let lower = line.to_lowercase();
+        if lower.contains("[err") || lower.contains("ошибк") {
+            errors += 1;
+        } else if lower.contains("[warn") || lower.contains("вниман") || lower.contains("нестабильн") {
+            warnings += 1;
+        }
+
+        if line.starts_with('[') {
+            let end = line.find(']').unwrap_or(0);
+            if end >= 3 {
+                let ts = &line[1..end];
+                if first_ts.is_none() {
+                    first_ts = Some(ts);
+                }
+                last_ts = Some(ts);
+            }
+        }
+    }
+
+    let json = format!(
+        r#"{{"total":{},"errors":{},"warnings":{},"first":"{}","last":"{}"}}"#,
+        total,
+        errors,
+        warnings,
+        json_escape(first_ts.unwrap_or("")),
+        json_escape(last_ts.unwrap_or(""))
+    );
+    to_cstr(json)
+}
+
+// ---------------------------------------------------------------------------
+// Статистика задержек
+// ---------------------------------------------------------------------------
+
+/// Статистика по замерам задержек (мс). Вход — массив i64 (в C# это long[]).
 /// Возвращает JSON: {n, min, max, mean, p50, p95, jitter}.
 #[no_mangle]
-pub extern "C" fn nokron_latency_stats(samples: *const c_long, len: usize) -> *mut c_char {
+pub extern "C" fn nokron_latency_stats(samples: *const i64, len: usize) -> *mut c_char {
     if samples.is_null() || len == 0 {
         return to_cstr(r#"{"n":0,"error":"no samples"}"#.to_string());
     }
 
-    let mut v: Vec<i64> = unsafe { std::slice::from_raw_parts(samples, len) }.to_vec();
+    let mut v: Vec<i64> = unsafe { std::slice::from_raw_parts(samples, len) }
+        .iter()
+        .copied()
+        .filter(|x| *x >= 0)
+        .collect();
+
+    if v.is_empty() {
+        return to_cstr(r#"{"n":0,"error":"no valid samples"}"#.to_string());
+    }
+
     v.sort_unstable();
 
     let n = v.len();
-    let min = *v.first().unwrap_or(&0);
-    let max = *v.last().unwrap_or(&0);
+    let min = v[0];
+    let max = v[n - 1];
     let mean = v.iter().map(|x| *x as f64).sum::<f64>() / n as f64;
-
     let p50 = percentile(&v, 50.0);
     let p95 = percentile(&v, 95.0);
 
-    // джиттер = среднее абсолютное отклонение
-    let jitter = v.iter().map(|x| ((*x as f64) - mean).abs()).sum::<f64>() / n as f64;
+    // джиттер = среднее абсолютное отклонение от среднего
+    let jitter = v.iter().map(|x| (*x as f64 - mean).abs()).sum::<f64>() / n as f64;
 
     to_cstr(format!(
         r#"{{"n":{},"min":{},"max":{},"mean":{:.1},"p50":{},"p95":{},"jitter":{:.1}}}"#,
@@ -40,21 +175,22 @@ fn percentile(sorted: &[i64], p: f64) -> i64 {
     sorted[idx.min(sorted.len() - 1)]
 }
 
-/// Нормализация и валидация списка доменов (строки, разделённые переводами строк).
-/// Возвращает JSON: {total, valid, invalid[], duplicates}.
+// ---------------------------------------------------------------------------
+// Нормализация списков доменов
+// ---------------------------------------------------------------------------
+
+/// Нормализация и валидация списка доменов (построчно).
+/// Возвращает JSON: {total, valid, duplicates, invalid[]}.
 #[no_mangle]
 pub extern "C" fn nokron_normalize_domains(input: *const c_char) -> *mut c_char {
-    let input = if input.is_null() {
-        String::new()
-    } else {
-        unsafe { CStr::from_ptr(input) }.to_string_lossy().into_owned()
-    };
+    let input = cstr_to_string(input);
 
     let mut total = 0u64;
     let mut valid = 0u64;
-    let mut invalid: Vec<String> = Vec::new();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut duplicates = 0u64;
+    let mut invalid: Vec<String> = Vec::new();
+    let mut normalized: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for line in input.lines() {
         let t = line.trim();
@@ -63,95 +199,197 @@ pub extern "C" fn nokron_normalize_domains(input: *const c_char) -> *mut c_char 
         }
         total += 1;
 
-        let d = t.to_lowercase();
-        // валидный домен: буквы/цифры/точка/дефис/подчёркивание, содержит точку
-        let ok = d.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' || c == '*')
-            && d.contains('.');
-        if !ok {
+        // Из строки вида «https://example.com/path?x=1» берём только домен.
+        let host = extract_host(t);
+        if !is_valid_domain(&host) {
             invalid.push(t.to_string());
             continue;
         }
-        if !seen.insert(d.clone()) {
-            duplicates += 1;
-        }
         valid += 1;
+        if !seen.insert(host.clone()) {
+            duplicates += 1;
+            continue;
+        }
+        normalized.push(host);
     }
 
     let inv = invalid
         .iter()
-        .map(|s| format!("\"{}\"", s.replace('"', "\\\"")))
+        .map(|s| format!("\"{}\"", json_escape(s)))
+        .collect::<Vec<_>>()
+        .join(",");
+    let norm = normalized
+        .iter()
+        .map(|s| format!("\"{}\"", json_escape(s)))
         .collect::<Vec<_>>()
         .join(",");
 
     to_cstr(format!(
-        r#"{{"total":{},"valid":{},"duplicates":{},"invalid":[{}]}}"#,
-        total, valid, duplicates, inv
+        r#"{{"total":{},"valid":{},"duplicates":{},"invalid":[{}],"normalized":[{}]}}"#,
+        total, valid, duplicates, inv, norm
     ))
 }
 
-/// Анонимизация текста (отчёты): IP, MAC, пути пользователя, адреса серверов.
+/// Достаёт имя хоста из строки: убирает схему, путь, порт, ведущие звёздочки и точки.
+fn extract_host(raw: &str) -> String {
+    let mut s = raw.trim();
+
+    // схема http:// https:// tcp:// udp://
+    if let Some(pos) = s.find("://") {
+        s = &s[pos + 3..];
+    }
+    // учётные данные user:pass@host
+    if let Some(pos) = s.rfind('@') {
+        s = &s[pos + 1..];
+    }
+    // путь/параметры/якорь
+    if let Some(pos) = s.find(|c| c == '/' || c == '?' || c == '#') {
+        s = &s[..pos];
+    }
+    // порт
+    if let Some(pos) = s.rfind(':') {
+        let tail = &s[pos + 1..];
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+            s = &s[..pos];
+        }
+    }
+
+    s.trim()
+        .trim_start_matches("*.")
+        .trim_start_matches('.')
+        .trim_end_matches('.')
+        .to_lowercase()
+}
+
+fn is_valid_domain(d: &str) -> bool {
+    if d.is_empty() || d.len() > 253 || !d.contains('.') {
+        return false;
+    }
+    if d.starts_with('.') || d.ends_with('.') || d.contains("..") {
+        return false;
+    }
+    // каждый сегмент: буквы/цифры/дефис, не начинается и не заканчивается дефисом
+    d.split('.').all(|seg| {
+        !seg.is_empty()
+            && seg.len() <= 63
+            && !seg.starts_with('-')
+            && !seg.ends_with('-')
+            && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Анонимизация отчётов
+// ---------------------------------------------------------------------------
+
+/// Анонимизация текста: IPv4/IPv6, MAC, пути пользователя, ip:port → SRV_xxxxxx.
 #[no_mangle]
 pub extern "C" fn nokron_anonymize(input: *const c_char) -> *mut c_char {
-    let input = if input.is_null() {
-        String::new()
-    } else {
-        unsafe { CStr::from_ptr(input) }.to_string_lossy().into_owned()
-    };
-
-    let mut out = input;
-
-    // IPv4 -> [IP_REDACTED]
-    out = regex_replace(&out, r"\b(\d{1,3}\.){3}\d{1,3}\b", "[IP_REDACTED]");
-    // MAC -> [MAC_REDACTED]
-    out = regex_replace(&out, r"\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", "[MAC_REDACTED]");
-    // пути пользователя
-    out = regex_replace(&out, r"[A-Za-z]:\\Users\\[^\\\s]+", "C:\\Users\\[USER]");
-    // адреса серверов: ip:port -> SRV_<хэш>
-    out = regex_replace_fn(&out, r"\b(\d{1,3}\.){3}\d{1,3}:\d{2,5}\b", |m| {
-        format!("SRV_{:06X}", hash6(m))
-    });
-
-    to_cstr(out)
+    let text = cstr_to_string(input);
+    to_cstr(anonymize_text(&text))
 }
 
-fn regex_replace(text: &str, pattern: &str, replacement: &str) -> String {
-    // простой поиск без регекс-крейта: для наших шаблонов достаточно точечных замен
-    // с фиксированными токенами; полный regex — следующий шаг с крейтом regex.
-    replace_ip_like(text, replacement)
-}
-
-// упрощённые замены без крейта regex
-fn replace_ip_like(text: &str, replacement: &str) -> String {
-    let mut out = String::new();
-    let bytes = text.as_bytes();
+fn anonymize_text(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
     let mut i = 0;
-    while i < bytes.len() {
-        // ищем начало потенциального IPv4
-        if is_digit(bytes[i]) {
-            let mut j = i;
-            while j < bytes.len() && (bytes[j].is_ascii_digit() || bytes[j] == b'.') {
-                j += 1;
-            }
-            let cand = &text[i..j];
-            if looks_ipv4(cand) {
-                out.push_str(replacement);
+
+    while i < chars.len() {
+        let c = chars[i];
+
+        // --- путь вида C:\Users\Имя\... ---
+        if c.is_ascii_alphabetic()
+            && i + 8 < chars.len()
+            && chars[i + 1] == ':'
+            && (chars[i + 2] == '\\' || chars[i + 2] == '/')
+        {
+            let head: String = chars[i + 2..(i + 9).min(chars.len())]
+                .iter()
+                .collect::<String>()
+                .to_lowercase();
+            if head == "\\users\\" || head == "/users/" {
+                // имя пользователя начинается сразу после "<буква>:\Users\"
+                let mut j = i + 9;
+                while j < chars.len() && chars[j] != '\\' && chars[j] != '/' {
+                    j += 1;
+                }
+                out.push_str("C:\\Users\\[USER]");
                 i = j;
                 continue;
             }
-            out.push_str(cand);
-            i = j;
-        } else {
-            // простая копия одного utf8-символа
-            let ch = text[i..].chars().next().unwrap();
-            out.push(ch);
-            i += ch.len_utf8();
         }
-    }
-    out
-}
 
-fn is_digit(b: u8) -> bool {
-    b.is_ascii_digit()
+        // --- MAC-адрес: XX:XX:XX:XX:XX:XX или XX-XX-... (проверять до IPv4) ---
+        if c.is_ascii_hexdigit() {
+            if let Some(end) = mac_end(&chars, i) {
+                out.push_str("[MAC_REDACTED]");
+                i = end;
+                continue;
+            }
+        }
+
+        // --- IPv6: серия с "::" либо от 7 двоеточий ---
+        if c.is_ascii_hexdigit() || c == ':' {
+            let mut j = i;
+            while j < chars.len() && (chars[j].is_ascii_hexdigit() || chars[j] == ':' || chars[j] == '.')
+            {
+                j += 1;
+            }
+            let run: String = chars[i..j].iter().collect();
+            let colons = run.matches(':').count();
+            let is_v6 = run.len() >= 3
+                && ((colons >= 7) || (run.contains("::") && colons >= 2));
+            if is_v6 {
+                out.push_str("[IPv6_REDACTED]");
+                i = j;
+                continue;
+            }
+        }
+
+        // --- IPv4, возможно с портом ---
+        if c.is_ascii_digit() {
+            let mut j = i;
+            while j < chars.len() && (chars[j].is_ascii_digit() || chars[j] == '.') {
+                j += 1;
+            }
+            let ip_candidate: String = chars[i..j].iter().collect();
+            let port = {
+                if j + 1 < chars.len() && chars[j] == ':' && chars[j + 1].is_ascii_digit() {
+                    let mut k = j + 1;
+                    while k < chars.len() && chars[k].is_ascii_digit() {
+                        k += 1;
+                    }
+                    let p: String = chars[j + 1..k].iter().collect();
+                    Some((p, k))
+                } else {
+                    None
+                }
+            };
+
+            if looks_ipv4(&ip_candidate) {
+                match port {
+                    Some((p, end)) => {
+                        let key = format!("{}:{}", ip_candidate, p);
+                        out.push_str(&format!("SRV_{:06X}", hash6(&key)));
+                        i = end;
+                    }
+                    None => {
+                        out.push_str("[IP_REDACTED]");
+                        i = j;
+                    }
+                }
+                continue;
+            }
+            out.push_str(&ip_candidate);
+            i = j;
+            continue;
+        }
+
+        out.push(c);
+        i += 1;
+    }
+
+    out
 }
 
 fn looks_ipv4(s: &str) -> bool {
@@ -159,46 +397,38 @@ fn looks_ipv4(s: &str) -> bool {
     if parts.len() != 4 {
         return false;
     }
-    parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit()))
+    parts.iter().all(|p| {
+        !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
-fn regex_replace_fn(text: &str, _pattern: &str, f: impl Fn(&str) -> String) -> String {
-    // ip:port замена
-    let mut out = String::new();
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if is_digit(bytes[i]) {
-            let mut j = i;
-            while j < bytes.len() && (bytes[j].is_ascii_digit() || bytes[j] == b'.' || bytes[j] == b':') {
-                j += 1;
+/// Возвращает позицию сразу после MAC-адреса, если он начинается в i.
+fn mac_end(chars: &[char], start: usize) -> Option<usize> {
+    let sep = if start + 2 < chars.len() {
+        chars[start + 2]
+    } else {
+        return None;
+    };
+    if sep != ':' && sep != '-' {
+        return None;
+    }
+
+    let mut i = start;
+    for group in 0..6 {
+        for _ in 0..2 {
+            if i >= chars.len() || !chars[i].is_ascii_hexdigit() {
+                return None;
             }
-            let cand = &text[i..j];
-            if let Some(ip) = split_ip_port(cand) {
-                out.push_str(&f(&ip));
-                i = j;
-                continue;
+            i += 1;
+        }
+        if group < 5 {
+            if i >= chars.len() || chars[i] != sep {
+                return None;
             }
-            out.push_str(cand);
-            i = j;
-        } else {
-            let ch = text[i..].chars().next().unwrap();
-            out.push(ch);
-            i += ch.len_utf8();
+            i += 1;
         }
     }
-    out
-}
-
-fn split_ip_port(s: &str) -> Option<String> {
-    let mut parts = s.rsplitn(2, ':');
-    let port = parts.next()?;
-    let ip = parts.next()?;
-    if port.len() >= 2 && port.chars().all(|c| c.is_ascii_digit()) && looks_ipv4(ip) {
-        Some(ip.to_string())
-    } else {
-        None
-    }
+    Some(i)
 }
 
 fn hash6(s: &str) -> u32 {
@@ -207,6 +437,34 @@ fn hash6(s: &str) -> u32 {
         h = h.wrapping_mul(31).wrapping_add(b as u32);
     }
     h & 0xFFFFFF
+}
+
+// ---------------------------------------------------------------------------
+// Служебное
+// ---------------------------------------------------------------------------
+
+fn cstr_to_string(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+    }
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[no_mangle]

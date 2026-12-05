@@ -418,26 +418,34 @@ public class MainViewModel : INotifyPropertyChanged
             var inc = Path.Combine(folder, "list-general-user.txt");
             var exc = Path.Combine(folder, "list-exclude-user.txt");
             var n = 0;
-            if (File.Exists(inc))
+            var skipped = 0;
+            var duplicates = 0;
+
+            void ImportFile(string file, bool toExclude)
             {
-                foreach (var line in File.ReadAllLines(inc))
+                if (!File.Exists(file)) return;
+                // Разбор, проверку и дедупликацию делает ядро на Rust.
+                var scan = RustBridge.ScanDomains(File.ReadAllText(file));
+                skipped += scan.Invalid.Count;
+                duplicates += scan.Duplicates;
+                foreach (var domain in scan.Normalized)
                 {
-                    var d = ListEditor.Normalize(line);
-                    if (d.Length == 0 || d.StartsWith("#")) continue;
-                    if (ListEditor.AddDomain(d, false).Ok) n++;
+                    var (ok, msg) = ListEditor.AddDomain(domain, toExclude);
+                    if (ok)
+                    {
+                        if (msg.Contains("уже есть", StringComparison.Ordinal)) duplicates++;
+                        else n++;
+                    }
+                    else skipped++;
                 }
             }
-            if (File.Exists(exc))
-            {
-                foreach (var line in File.ReadAllLines(exc))
-                {
-                    var d = ListEditor.Normalize(line);
-                    if (d.Length == 0 || d.StartsWith("#")) continue;
-                    if (ListEditor.AddDomain(d, true).Ok) n++;
-                }
-            }
+
+            ImportFile(inc, false);
+            ImportFile(exc, true);
+
             RefreshListCounts();
-            return (true, $"Импортировано доменов: {n}");
+            var detail = skipped > 0 ? $", пропущено {skipped}" : "";
+            return (true, $"Импортировано доменов: {n}{detail}");
         }
         catch (Exception ex) { return (false, "Импорт не удался: " + ex.Message); }
     }
@@ -1442,7 +1450,7 @@ public class MainViewModel : INotifyPropertyChanged
     private string _rustStatus = "Rust-ядро не проверялось.";
     public string RustStatus { get => _rustStatus; set { _rustStatus = value; OnPropertyChanged(); } }
 
-    /// <summary>Быстрая проверка: STUN-RTT и TCP-connect через Rust.</summary>
+    /// <summary>Проверка всех возможностей ядра: замеры, статистика, разбор доменов, анонимизация.</summary>
     public async Task RustProbeAsync()
     {
         RustStatus = "Измеряю через Rust-ядро…";
@@ -1451,8 +1459,23 @@ public class MainViewModel : INotifyPropertyChanged
             var udp = RustBridge.MeasureUdp("stun.l.google.com", 19302, 3000);
             var tcpG = RustBridge.MeasureTcp("www.google.com", 443, 4000);
             var tcpD = RustBridge.MeasureTcp("discord.com", 443, 4000);
-            RustStatus = $"Rust: UDP STUN {udp} мс · TCP Google {tcpG} мс · TCP Discord {tcpD} мс " +
-                         (udp < 0 && tcpG < 0 ? "(ядро не загружено?)" : "");
+
+            // статистика задержек
+            var stats = RustBridge.LatencyStats(new long[] { 18, 22, 19, 120, 21, 20 });
+
+            // разбор списка доменов
+            var scan = RustBridge.ScanDomains(
+                "https://rutracker.org/forum\nExample.COM\nexample.com\nне-домен\n*.discord.com");
+
+            // анонимизация
+            var anon = RustBridge.Anonymize("192.168.1.10:27015 / 00:1A:2B:3C:4D:5E / C:\\Users\\Kirill\\log.txt");
+
+            var core = udp < 0 && tcpG < 0 ? "ядро не загружено" : "ядро работает";
+            RustStatus =
+                $"Rust ({core}): UDP STUN {udp} мс · TCP Google {tcpG} мс · TCP Discord {tcpD} мс. " +
+                $"Статистика: n={stats.N}, p50={stats.P50}, p95={stats.P95}, джиттер {stats.Jitter:0.0}. " +
+                $"Список: годных {scan.Valid} из {scan.Total}, дублей {scan.Duplicates}, отклонено {scan.Invalid.Count}. " +
+                $"Анонимизация: {anon}";
             LogAdd($"[{DateTime.Now:HH:mm:ss}] Rust-замеры: {RustStatus}");
         });
     }

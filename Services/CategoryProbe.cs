@@ -9,31 +9,39 @@ using System.Threading.Tasks;
 
 namespace Nokron.Services;
 
-/// <summary>Статистика задержек: среднее, p95, джиттер.</summary>
+/// <summary>Статистика задержек: среднее, p95, джиттер. Считается ядром на Rust.</summary>
 public class LatencyStats
 {
     public List<long> Samples { get; } = new();
     public int Failures { get; set; }
 
-    public long Avg => Samples.Count == 0 ? 0 : (long)Samples.Average();
-    public long Min => Samples.Count == 0 ? 0 : Samples.Min();
-    public long Max => Samples.Count == 0 ? 0 : Samples.Max();
-    public double Jitter => Samples.Count < 2 ? 0 : Samples.Select(s => Math.Abs(s - Avg)).Average();
+    private LatencySummary? _summary;
+    private int _summaryFor = -1;
 
-    /// <summary>95-й перцентиль: значение, ниже которого 95% замеров.</summary>
-    public long P95
+    /// <summary>Сводка по текущим замерам (кэшируется до изменения набора).</summary>
+    public LatencySummary Summary
     {
         get
         {
-            if (Samples.Count == 0) return 0;
-            var sorted = Samples.OrderBy(x => x).ToList();
-            var idx = (int)Math.Ceiling(sorted.Count * 0.95) - 1;
-            return sorted[Math.Clamp(idx, 0, sorted.Count - 1)];
+            if (_summary == null || _summaryFor != Samples.Count)
+            {
+                _summary = RustBridge.LatencyStats(Samples);
+                _summaryFor = Samples.Count;
+            }
+            return _summary;
         }
     }
 
+    public long Avg => Samples.Count == 0 ? 0 : (long)Math.Round(Summary.Mean);
+    public long Min => Summary.Min;
+    public long Max => Summary.Max;
+    public double Jitter => Summary.Jitter;
+
+    /// <summary>95-й перцентиль: значение, ниже которого 95% замеров.</summary>
+    public long P95 => Summary.P95;
+
     public int Successes => Samples.Count;
-    public string Text => Samples.Count == 0 ? "—" : $"{Avg} мс (p95: {P95} мс)";
+    public string Text => Samples.Count == 0 ? "—" : $"{Avg} мс (p95: {Summary.P95} мс)";
 }
 
 /// <summary>Замеры для трёх категорий: голос Discord (UDP), сервер игры (UDP/TCP), YouTube (TLS).</summary>

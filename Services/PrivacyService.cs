@@ -259,9 +259,16 @@ public static class PrivacyService
     public static bool AllowNetwork(Mode mode) => mode != Mode.Isolation;
 
     // ---------- 5. Анонимизация ----------
+    /// <summary>
+    /// Скрывает IP (IPv4/IPv6), MAC-адреса, имена пользователя в путях и адреса серверов.
+    /// Основная работа — в ядре на Rust; если DLL недоступна, работает резервный вариант на C#.
+    /// </summary>
     public static string Anonymize(string text)
     {
         if (string.IsNullOrEmpty(text)) return text;
+
+        var viaRust = RustBridge.Anonymize(text);
+        if (!ReferenceEquals(viaRust, text) && !string.IsNullOrEmpty(viaRust)) return viaRust;
 
         try
         {
@@ -271,8 +278,6 @@ public static class PrivacyService
                 @"\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", "[MAC_REDACTED]");
             text = System.Text.RegularExpressions.Regex.Replace(text,
                 @"[A-Za-z]:\\Users\\[^\\\s]+", @"C:\Users\[USER]");
-            text = System.Text.RegularExpressions.Regex.Replace(text,
-                @"\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b", "[MAC_REDACTED]");
             // длинные хвосты адресов серверов превращаем в короткий хэш
             text = System.Text.RegularExpressions.Regex.Replace(text,
                 @"\b(\d{1,3}\.){3}\d{1,3}:\d{2,5}\b", m => "SRV_" + H(m.Value));

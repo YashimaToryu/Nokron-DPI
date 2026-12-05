@@ -130,7 +130,67 @@ public partial class App : System.Windows.Application
             if (uiTest) ScheduleUiTest(wnd);
             if (guiAutoTest) ScheduleGuiAuto(wnd);
             if (e.Args.Any(a => a.Equals("--logstress", StringComparison.OrdinalIgnoreCase))) ScheduleLogStress(wnd);
+            if (e.Args.Any(a => a.Equals("--rusttest", StringComparison.OrdinalIgnoreCase))) ScheduleRustTest();
         }
+    }
+
+    /// <summary>
+    /// Проверка ядра на Rust из самого приложения: замеры, статистика задержек,
+    /// разбор списка доменов и анонимизация. Результат пишется в rusttest.log.
+    /// </summary>
+    private void ScheduleRustTest()
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            var sb = new StringBuilder();
+            void W(string s) { sb.AppendLine(s); }
+            try
+            {
+                W("RUSTTEST " + DateTime.Now.ToString("u"));
+                W("dll рядом: " + File.Exists(Path.Combine(AppContext.BaseDirectory, "nokron_core.dll")));
+
+                var tcp = RustBridge.MeasureTcp("discord.com", 443, 4000);
+                W("tcp discord: " + tcp + " мс");
+                var udp = RustBridge.MeasureUdp("stun.l.google.com", 19302, 3000);
+                W("udp stun: " + udp + " мс");
+
+                var st = RustBridge.LatencyStats(new long[] { 18, 22, 19, 120, 21, 20 });
+                W($"stats: n={st.N} min={st.Min} max={st.Max} mean={st.Mean:0.0} p50={st.P50} p95={st.P95} jitter={st.Jitter:0.0}");
+
+                var stEmpty = RustBridge.LatencyStats(Array.Empty<long>());
+                W("stats пустой: n=" + stEmpty.N);
+
+                var scan = RustBridge.ScanDomains("https://rutracker.org/forum\nExample.COM\nexample.com\nне-домен\n*.discord.com");
+                W($"scan: total={scan.Total} valid={scan.Valid} dup={scan.Duplicates} invalid={scan.Invalid.Count} " +
+                  "normalized=" + string.Join(",", scan.Normalized));
+
+                var anon = RustBridge.Anonymize("192.168.1.10:27015 mac 00:1A:2B:3C:4D:5E путь C:\\Users\\Kirill\\a.txt v 1.5.1");
+                W("anon: " + anon);
+
+                // проверки-утверждения
+                W("CHECK ip скрыт: " + (!anon.Contains("192.168.1.10")));
+                W("CHECK mac скрыт: " + (!anon.Contains("00:1A:2B:3C:4D:5E")));
+                W("CHECK имя пользователя скрыто: " + (!anon.Contains("Kirill")));
+                W("CHECK версия сохранена: " + anon.Contains("1.5.1"));
+                W("CHECK p95=120: " + (st.P95 == 120));
+                W("CHECK дубль найден: " + (scan.Duplicates == 1));
+                W("CHECK домены очищены: " + string.Join(",", scan.Normalized).Equals("rutracker.org,example.com,discord.com"));
+
+                // LatencyStats из замеров (тот класс, которым пользуется подбор)
+                var ls = new Services.LatencyStats();
+                foreach (var sample in new long[] { 30, 40, 50, 900 }) ls.Samples.Add(sample);
+                W($"LatencyStats: avg={ls.Avg} p95={ls.P95} jitter={ls.Jitter:0.0} text={ls.Text}");
+                W("CHECK LatencyStats.p95=900: " + (ls.P95 == 900));
+
+                W("ГОТОВО");
+            }
+            catch (Exception ex) { W("ОШИБКА: " + ex); }
+            try { File.WriteAllText(Path.Combine(AppPaths.Root, "rusttest.log"), sb.ToString(), new UTF8Encoding(false)); } catch { }
+            Shutdown();
+        };
+        timer.Start();
     }
 
     /// <summary>
