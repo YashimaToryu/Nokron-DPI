@@ -30,6 +30,7 @@ public class AppSettings
     public bool AutoGameWatch { get; set; } = true;
     public string ProviderName { get; set; } = "";
     public bool CascadeEnabled { get; set; } = true;
+    public bool AutoHostlist { get; set; } = true;
     public int BestTtl { get; set; }
     public int MtuSize { get; set; } = 1500;
     public int PrivacyMode { get; set; }

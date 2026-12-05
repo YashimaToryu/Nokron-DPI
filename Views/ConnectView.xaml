@@ -3,9 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <!-- Три одинаковых круга: обход, WARP, Amnezia. Одинаковый размер и стиль. -->
+            <!-- Один круг: обход DPI -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <!-- 1. Обход -->
+                <!-- Обход -->
                 <Grid Width="140" Height="140">
                     <Ellipse x:Name="PulseRing" Width="140" Height="140" Stroke="{StaticResource AccentBrush}"
                              StrokeThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
@@ -33,59 +33,10 @@
                         </StackPanel>
                     </Grid>
                 </Grid>
-
-                <!-- 2. WARP (Cloudflare): фирменный оранжевый, при активном заливка и свечение -->
-                <Grid Width="140" Height="140" VerticalAlignment="Center" Margin="14,0,0,0"
-                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Warp_Click"
-                      MouseEnter="Warp_Enter" MouseLeave="Warp_Leave"
-                      ToolTip="{Binding WarpButtonTip}">
-                    <Ellipse x:Name="WarpBg" StrokeThickness="2" Stroke="#7A4A1C">
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Color="#3A2513" Offset="0"/>
-                                <GradientStop Color="#1A1208" Offset="1"/>
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse x:Name="WarpRim" Stroke="#8A5A20" StrokeThickness="1" Opacity="0.9" Margin="6"/>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock Text="{Binding WarpButtonText}" FontSize="15" FontWeight="Bold"
-                                   HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Cloudflare" FontSize="9" HorizontalAlignment="Center" Margin="0,3,0,0"
-                                   Foreground="{StaticResource TextSecondaryBrush}"/>
-                    </StackPanel>
-                </Grid>
-
-                <!-- 3. Amnezia VPN: фирменный сине-фиолетовый -->
-                <Grid Width="140" Height="140" VerticalAlignment="Center" Margin="14,0,0,0"
-                      Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Vpn_Click"
-                      MouseEnter="Vpn_Enter" MouseLeave="Vpn_Leave"
-                      ToolTip="{Binding VpnButtonTip}">
-                    <Ellipse x:Name="VpnBg" StrokeThickness="2" Stroke="#2A6B5B">
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Color="#102A24" Offset="0"/>
-                                <GradientStop Color="#081815" Offset="1"/>
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse x:Name="VpnRim" Stroke="#31705F" StrokeThickness="1" Opacity="0.9" Margin="6"/>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock Text="{Binding VpnButtonText}" FontSize="15" FontWeight="Bold"
-                                   HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    </StackPanel>
-                </Grid>
             </StackPanel>
 
             <TextBlock x:Name="StatusLabel" Text="{Binding StatusText}" FontSize="22" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,22,0,0"/>
-
-            <StackPanel Margin="0,8,0,0">
-                <TextBlock Text="{Binding WarpStatus}" HorizontalAlignment="Center" FontSize="10"
-                           Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding VpnStatus}" HorizontalAlignment="Center" FontSize="10" Margin="0,2,0,0"
-                           Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
 
             <CheckBox x:Name="CascadeChk" Content="Каскадный обход (разные правила для сервисов)"
                       IsChecked="{Binding CascadeEnabled}" HorizontalAlignment="Center" Margin="0,10,0,0"

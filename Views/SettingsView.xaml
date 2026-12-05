@@ -29,6 +29,11 @@
                     <CheckBox Content="Проверять свежесть списков при запуске" IsChecked="{Binding AutoCheckUpdates}"/>
                     <CheckBox Content="Спрашивать подтверждение при выходе, если обход включён" IsChecked="{Binding ConfirmOnExit}"/>
                     <CheckBox Content="Эффект Mica (Windows 11): полупрозрачный фон окна" IsChecked="{Binding MicaEnabled}"/>
+                    <CheckBox Content="Автолист: сам добавлять в обход сайты, которые не открываются"
+                              IsChecked="{Binding AutoHostlist}"/>
+                    <TextBlock Text="Если сайт несколько раз не ответил, его домен автоматически попадает в список обхода — даже если его нет в готовых списках."
+                               FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="24,-2,0,6"/>
                     <!-- VPN-приложение -->
                     <StackPanel Margin="0,10,0,0">
                         <TextBlock Text="VPN-приложение для третьей кнопки на главном экране"

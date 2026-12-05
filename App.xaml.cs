@@ -550,6 +550,8 @@ public partial class App : System.Windows.Application
             W("Elapsed=" + (DateTime.Now - started).TotalSeconds.ToString("0.0") + " s");
             W("Status=" + ViewModel!.TargetTestStatus);
             W("Selected=" + ViewModel!.SelectedStrategy + ", state=" + ViewModel!.State);
+            await ViewModel!.RefreshStrategiesAsync();
+            W("Стратегий после: " + ViewModel!.Strategies.Count);
             foreach (var r in ViewModel!.TargetResults) W("  " + r.Line);
             await Dpi!.StopAsync();
         }

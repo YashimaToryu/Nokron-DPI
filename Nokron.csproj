@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -11,9 +11,9 @@
     <AssemblyName>Nokron</AssemblyName>
     <Product>Nokron DPI</Product>
     <Title>Nokron DPI</Title>
-    <Version>1.6.0</Version>
-    <AssemblyVersion>1.6.0.0</AssemblyVersion>
-    <FileVersion>1.6.0.0</FileVersion>
+    <Version>1.6.2</Version>
+    <AssemblyVersion>1.6.2.0</AssemblyVersion>
+    <FileVersion>1.6.2.0</FileVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
@@ -24,7 +24,7 @@
     <Resource Include="app.ico" />
   </ItemGroup>
 
-  <!-- «Всё в одном exe»: payload.zip встраивается только при -p:EmbedPayload=true -->
+  <!-- Р’В«Р вЂ™РЎРѓРЎвЂ Р Р† Р С•Р Т‘Р Р…Р С•Р С exeР’В»: payload.zip Р Р†РЎРѓРЎвЂљРЎР‚Р В°Р С‘Р Р†Р В°Р ВµРЎвЂљРЎРѓРЎРЏ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—РЎР‚Р С‘ -p:EmbedPayload=true -->
   <ItemGroup Condition="'$(EmbedPayload)' == 'true'">
     <EmbeddedResource Include="payload.zip" LogicalName="ZapretGUI.payload.zip" />
   </ItemGroup>
@@ -37,6 +37,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="fakes\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="windivert.filter\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="winws.exe;WinDivert.dll;WinDivert64.sys;cygwin1.dll">

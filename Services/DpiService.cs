@@ -61,6 +61,7 @@ public class DpiService
     public const string BuiltinNetflixStrategyName = "NETFLIX";
     public const string BuiltinCascadeStrategyName = "КАСКАД (YouTube + Discord + игры + сайты)";
     public const string BuiltinComboStrategyName = "КОМБО (игра + голос)";
+    public const string BuiltinTikTokStrategyName = "TIKTOK (видео и стрим)";
 
     /// <summary>Подобранный TTL для фейковых пакетов (0 — не задавать).</summary>
     public int BestTtl { get; set; }
@@ -70,6 +71,12 @@ public class DpiService
 
     /// <summary>Порты, захваченные у запущенной игры (заполняется перед стартом).</summary>
     public string DynamicUdpPorts { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Автолист (приём из zapret2): домены, которые не открылись после нескольких повторов,
+    /// сами попадают в список обхода. Нужен для сайтов, которых нет в готовых списках.
+    /// </summary>
+    public bool AutoHostlist { get; set; } = true;
 
     public IReadOnlyList<BuiltinStrategy> BuiltinStrategies => new List<BuiltinStrategy>
     {
@@ -107,6 +114,11 @@ public class DpiService
         {
             Name = BuiltinNetflixStrategyName,
             Description = "Netflix: агрессивнее обычного, помогает при проверке региона и блокировке по SNI."
+        },
+        new BuiltinStrategy
+        {
+            Name = BuiltinTikTokStrategyName,
+            Description = "TikTok: лента, видео и прямые эфиры. Дробление TLS с перекрытием против блокировки по имени сайта плюс подмена QUIC-пакета, потому что видео идёт по UDP 443. Домены TikTok и их CDN обрабатываются отдельным списком."
         },
         new BuiltinStrategy
         {
@@ -177,6 +189,12 @@ public class DpiService
         {
             parts.Add("UDP: EOS, Discord-голос, STUN, P2P");
             parts.Add("TCP 443: сайты, YouTube, Discord");
+        }
+        else if (strategyName == BuiltinTikTokStrategyName)
+        {
+            parts.Add("TCP 443: tiktok.com и CDN (дробление TLS)");
+            parts.Add("UDP 443: видео и эфиры по QUIC");
+            parts.Add("остальные сайты: не затрагиваются");
         }
         else
         {
@@ -255,6 +273,7 @@ public class DpiService
                               : strategyName == BuiltinDiscordStrategyName ? BuildDiscordArgs()
                               : strategyName == BuiltinTwitchStrategyName ? BuildTwitchArgs()
                               : strategyName == BuiltinNetflixStrategyName ? BuildNetflixArgs()
+                              : strategyName == BuiltinTikTokStrategyName ? BuildTikTokArgs()
                               : BuildListsStrategyArgs(),
                     WorkingDirectory = BaseDir,
                     UseShellExecute = false,
@@ -364,8 +383,9 @@ public class DpiService
         // веб — как обычно, по спискам
         sb.Append($"--filter-udp=443 {hostIn} --dpi-desync=fake --dpi-desync-repeats=6 " +
                   $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\" --new ");
-        sb.Append($"--filter-tcp=80,443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
-                  "--dpi-desync-repeats=6 --new ");
+        sb.Append($"--filter-tcp=80,443 {hostIn} --filter-l7=tls --dpi-desync-cutoff=d10 " +
+                  "--dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld " +
+                  "--dpi-desync-fooling=md5sig --dpi-desync-repeats=11 --new ");
         // сервер логина/матчмейкинга Bandai Namco (Dark Souls II/III) — TCP 50050
         sb.Append("--filter-tcp=50050 --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
                   "--dpi-desync-fooling=badseq --dpi-desync-repeats=8 --new ");
@@ -573,6 +593,37 @@ public class DpiService
 
     private string TtlArg() => BestTtl > 0 ? $" --dpi-desync-ttl={BestTtl}" : string.Empty;
 
+    /// <summary>
+    /// Фильтр захвата WinDivert по содержимому пакета (приём из zapret2).
+    /// Вместо коврового UDP-порта ловим только нужный тип трафика (QUIC Initial,
+    /// STUN). Меньше пакетов идёт через драйвер — меньше нагрузка на процессор,
+    /// и DPI-обход не цепляет посторонний UDP.
+    /// </summary>
+    private string WfRawPart(string fileName)
+    {
+        var path = Path.Combine(BaseDir, "windivert.filter", fileName);
+        return File.Exists(path) ? $"--wf-raw-part=@\"{path.TrimEnd('\\')}\" " : string.Empty;
+    }
+
+    /// <summary>
+    /// Автолист (приём из zapret2): домены, которые после нескольких повторов так и не
+    /// открылись, сами попадают в список обхода. Спасает сайты, которых нет в готовых
+    /// списках, не заставляя держать в захвате весь трафик.
+    /// </summary>
+    private string AutoHostlistArg()
+    {
+        if (!AutoHostlist) return string.Empty;
+        try
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            var file = Path.Combine(AppPaths.UserData, "auto-hostlist.txt");
+            if (!File.Exists(file)) File.WriteAllText(file, string.Empty);
+            return $"--hostlist-auto=\"{file}\" --hostlist-auto-fail-threshold=3 " +
+                   "--hostlist-auto-fail-time=60 --hostlist-auto-retrans-threshold=3 ";
+        }
+        catch { return string.Empty; }
+    }
+
     private string SeqOvl() => Math.Clamp(MtuSize - 40 - 40, 200, 1400).ToString();
 
     /// <summary>YouTube/Google: перекрытие и дробление рукопожатия.</summary>
@@ -581,9 +632,12 @@ public class DpiService
         var lists = ListsDir.TrimEnd('\\') + "\\";
         var g = File.Exists(Path.Combine(ListsDir, "list-google.txt")) ? $"--hostlist=\"{lists}list-google.txt\" " : string.Empty;
         var sb = new StringBuilder();
-        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
-        sb.Append($"--filter-tcp=443 {g}--filter-l7=tls --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
-                  $"--dpi-desync-split-seqovl={SeqOvl()} --dpi-desync-fooling=ts --dpi-desync-repeats=8" + TtlArg() + " --new ");
+        sb.Append("--wf-tcp=80,443 " + WfRawPart("windivert_part.quic_initial_ietf.txt") + AutoHostlistArg());
+        // Приёмы из zapret2: режем по середине имени сайта и подделываем TCP-сумму,
+        // плюс отсечение после 10 пакетов с данными — видео не грузит процессор.
+        sb.Append($"--filter-tcp=443 {g}--filter-l7=tls --dpi-desync-cutoff=d10 " +
+                  $"--dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld " +
+                  $"--dpi-desync-fooling=md5sig --dpi-desync-repeats=11" + TtlArg() + " --new ");
         sb.Append($"--filter-udp=443 {g}--filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=6 " +
                   $"--dpi-desync-fake-quic=\"{BinDir.TrimEnd('\\')}\\quic_initial_www_google_com.bin\"");
         return sb.ToString();
@@ -597,7 +651,8 @@ public class DpiService
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
         var sb = new StringBuilder();
         sb.Append("--wf-tcp=80,443 --wf-udp=443,50000-50100,3478-3481 ");
-        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+        sb.Append($"--filter-tcp=443 {hostIn} --filter-l7=tls --dpi-desync=fake,multisplit " +
+                  "--dpi-desync-split-pos=1,midsld --dpi-desync-fooling=md5sig " +
                   "--dpi-desync-repeats=6 --dpi-desync-fake-tls-mod=rnd,dupsid --new ");
         sb.Append("--filter-udp=50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=4 " +
                   $"--dpi-desync-fake-discord=\"{bin}ACTIVE_DISCORD_UDP.bin\" --new ");
@@ -613,10 +668,11 @@ public class DpiService
         var lists = ListsDir.TrimEnd('\\') + "\\";
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
         var sb = new StringBuilder();
-        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
-        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +
-                  "--dpi-desync-fooling=badseq --dpi-desync-repeats=8" + TtlArg() +
-                  $"--dpi-desync-fake-tls=\"{bin}tls_clienthello_steamstatic_com.bin\" --new ");
+        sb.Append("--wf-tcp=80,443 " + WfRawPart("windivert_part.quic_initial_ietf.txt") + AutoHostlistArg());
+        sb.Append($"--filter-tcp=443 {hostIn} --filter-l7=tls --dpi-desync-cutoff=d10 " +
+                  "--dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld " +
+                  "--dpi-desync-fooling=md5sig --dpi-desync-repeats=11" + TtlArg() +
+                  $" --dpi-desync-fake-tls=\"{bin}tls_clienthello_steamstatic_com.bin\" --new ");
         sb.Append($"--filter-udp=443 --filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=6 " +
                   $"--dpi-desync-fake-quic=\"{bin}quic_initial_steamstatic_com.bin\"");
         return sb.ToString();
@@ -629,12 +685,46 @@ public class DpiService
         var lists = ListsDir.TrimEnd('\\') + "\\";
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
         var sb = new StringBuilder();
-        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
-        sb.Append($"--filter-tcp=443 {hostIn} --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1 " +
-                  $"--dpi-desync-split-seqovl={SeqOvl()} --dpi-desync-fooling=badseq,md5sig --dpi-desync-repeats=10" + TtlArg() +
+        sb.Append("--wf-tcp=80,443 " + WfRawPart("windivert_part.quic_initial_ietf.txt") + AutoHostlistArg());
+        sb.Append($"--filter-tcp=443 {hostIn} --filter-l7=tls --dpi-desync-cutoff=d10 " +
+                  $"--dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld " +
+                  $"--dpi-desync-fooling=badseq,md5sig --dpi-desync-repeats=11" + TtlArg() +
                   $" --new ");
         sb.Append($"--filter-udp=443 --filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=8 " +
                   $"--dpi-desync-fake-quic=\"{bin}quic_initial_rutube_ru.bin\"");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// TikTok: жёсткая блокировка по имени сайта. Лента и профиль идут по TLS,
+    /// видео и эфиры — по QUIC (UDP 443), поэтому нужны оба правила.
+    /// Тактика взята из zapret2: режем ClientHello по середине имени сайта
+    /// (midsld) и подделываем контрольную сумму TCP (md5sig) — DPI такой пакет
+    /// принимает за свой и пропускает, а сервер собирает рукопожатие из частей.
+    /// </summary>
+    public string BuildTikTokArgs()
+    {
+        var bin = BinDir.TrimEnd('\\') + "\\";
+        var lists = ListsDir.TrimEnd('\\') + "\\";
+        // Свой список доменов TikTok; если его нет — общий, чтобы профиль не падал.
+        var hostIn = File.Exists(Path.Combine(ListsDir, "list-tiktok.txt"))
+            ? $"--hostlist=\"{lists}list-tiktok.txt\""
+            : $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\"";
+
+        var sb = new StringBuilder();
+        sb.Append("--wf-tcp=80,443 " + WfRawPart("windivert_part.quic_initial_ietf.txt") + AutoHostlistArg());
+        // 1) TLS: фейк + перестановка кусков ClientHello. Отсечение d10 (как --out-range=-d10
+        //    в zapret2) — после десяти пакетов с данными движок больше не обрабатывает
+        //    соединение, это заметно экономит процессор при просмотре видео.
+        sb.Append($"--filter-tcp=443 {hostIn} --filter-l7=tls --dpi-desync-cutoff=d10 " +
+                  $"--dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld " +
+                  $"--dpi-desync-fooling=md5sig --dpi-desync-repeats=11" + TtlArg() + " --new ");
+        // 2) HTTP на CDN: лёгкий фейк, чтобы не рвать загрузку служебных файлов.
+        sb.Append($"--filter-tcp=80 {hostIn} --dpi-desync=fake,split2 --dpi-desync-split-pos=1 " +
+                  "--dpi-desync-repeats=6 --new ");
+        // 3) QUIC: видео и прямые эфиры. Фейковый QUIC-пакет помечает поток как разрешённый.
+        sb.Append($"--filter-udp=443 {hostIn} --filter-l7=quic --dpi-desync=fake --dpi-desync-repeats=8 " +
+                  $"--dpi-desync-fake-quic=\"{bin}quic_initial_www_google_com.bin\"");
         return sb.ToString();
     }
 
@@ -714,7 +804,7 @@ public class DpiService
         string hostIn = $"--hostlist=\"{lists}list-general.txt\" --hostlist=\"{lists}list-general-user.txt\" {hostEx}";
         var g = File.Exists(Path.Combine(ListsDir, "list-google.txt")) ? $"--hostlist=\"{lists}list-google.txt\" " : string.Empty;
 
-        sb.Append("--wf-tcp=80,443 --wf-udp=443 ");
+        sb.Append("--wf-tcp=80,443 " + WfRawPart("windivert_part.quic_initial_ietf.txt") + AutoHostlistArg());
 
         // основной TLS: фейк с донором + дробление
         sb.Append($"--filter-tcp=443 {hostIn} {g}--dpi-desync=fake,multisplit --dpi-desync-split-pos=1 " +

@@ -57,6 +57,8 @@ public class MainViewModel : INotifyPropertyChanged
         _safeGameMode = saved.SafeGameMode;
         _autoGameWatch = saved.AutoGameWatch;
         _cascadeEnabled = saved.CascadeEnabled;
+        _autoHostlist = saved.AutoHostlist;
+        _svc.AutoHostlist = _autoHostlist;
         _svc.BestTtl = saved.BestTtl;
         _svc.MtuSize = saved.MtuSize <= 0 ? 1500 : saved.MtuSize;
         _vpn.Selected = string.IsNullOrWhiteSpace(saved.VpnSelected) ? "Amnezia VPN" : saved.VpnSelected;
@@ -514,6 +516,7 @@ public class MainViewModel : INotifyPropertyChanged
             SafeGameMode = _safeGameMode,
             AutoGameWatch = _autoGameWatch,
             CascadeEnabled = _cascadeEnabled,
+            AutoHostlist = _autoHostlist,
             BestTtl = _svc.BestTtl,
             MtuSize = _svc.MtuSize,
             VpnSelected = _vpn.Selected,
@@ -962,7 +965,7 @@ public class MainViewModel : INotifyPropertyChanged
         !IsTargetTesting && !IsAutoSelecting && Strategies.Count > 0 && !string.IsNullOrWhiteSpace(CustomTarget);
 
     private string _targetTestStatus =
-        "Вставьте ссылку на нерабочий сайт (https://…) или адрес игрового сервера (host:port) — приложение переберёт все стратегии и найдёт рабочую.";
+        "Вставьте ссылку на сайт (https://…) или адрес сервера (host:port) — домен будет добавлен в список обхода, и Nokron начнёт применять к нему стратегии.";
     public string TargetTestStatus
     {
         get => _targetTestStatus;
@@ -981,72 +984,57 @@ public class MainViewModel : INotifyPropertyChanged
         try { spec = TargetSpec.Parse(CustomTarget); }
         catch (Exception ex)
         {
-            TargetTestStatus = "Не понял адрес: " + ex.Message + ". Примеры: https://rutracker.org, 1.2.3.4:27015, site.com:443";
+            TargetTestStatus = "Не понял адрес: " + ex.Message + ". Примеры: https://rutracker.org, site.com, 1.2.3.4:27015";
             return;
         }
 
         IsTargetTesting = true;
         TargetResults.Clear();
-        TargetTestStatus = $"Проверяю {spec.Description} на всех стратегиях…";
-        _targetCts = new CancellationTokenSource();
-        var ct = _targetCts.Token;
-
-        LogAdd($"[{DateTime.Now:HH:mm:ss}] === Подбор стратегии под {spec.Description} ({spec.Raw}) ===");
-
         try
         {
-            await _svc.StopAsync();
-            await RefreshStrategiesAsync();
-
-            // если адрес и так открыт — предупредим: сравнивать нечего
-            var (openOk, openMs, _) = await TargetProbe.CheckAsync(spec, ct);
-            if (openOk)
+            var domain = ListEditor.Normalize(spec.Host);
+            if (string.IsNullOrEmpty(domain) || (!domain.Contains('.') && domain != "localhost"))
             {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Адрес {spec.Description} уже доступен без nokron ({openMs} мс) — " +
-                       $"разница между стратегиями может быть незаметна.");
-                TargetTestStatus = $"{spec.Description} открывается и без nokron — тест всё равно переберёт стратегии, но разница может быть в скорости.";
+                TargetTestStatus = "Не удалось выделить домен из адреса: " + spec.Host;
+                return;
             }
 
-            var names = Strategies.Select(s => s.FileName).ToList();
-            var results = await _tester.RunForTargetAsync(names, spec, ct);
-            foreach (var r in results) TargetResults.Add(r);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] Добавляю «{domain}» в список обхода…");
+            var (ok, msg) = ListEditor.AddDomain(domain, toExclude: false);
+            LogAdd($"[{DateTime.Now:HH:mm:ss}] {(ok ? "" : "[ERR] ")}{msg}");
+            RefreshListCounts();
 
-            var working = results.Where(r => r.Ok).ToList();
-            if (working.Count == 0)
+            if (!ok)
             {
-                TargetTestStatus = $"{spec.Description}: ни одна из {results.Count} стратегий не дала доступа. " +
-                                   "Проверьте, что адрес верный и запущено от администратора.";
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор: рабочих стратегий для {spec.Description} не найдено.");
+                TargetTestStatus = msg;
+                return;
+            }
+
+            ToolsStatus = msg;
+
+            if (State == DpiState.Running && !string.IsNullOrEmpty(SelectedStrategy))
+            {
+                TargetTestStatus = $"«{domain}» добавлен в обход. Перезапускаю движок, чтобы применить…";
+                var current = SelectedStrategy;
                 await _svc.StopAsync();
+                var restarted = await _svc.StartAsync(current);
+                TargetTestStatus = restarted
+                    ? $"«{domain}» добавлен в обход и уже применяется."
+                    : $"«{domain}» добавлен в обход. Включите обход заново вручную.";
             }
             else
             {
-                var best = StrategyTester.PickBestTarget(results)!;
-                SelectedStrategy = best.FileName;
-                TargetTestStatus = $"{spec.Description}: работают {working.Count} из {results.Count}. Лучшая — {best.FileName} ({best.Ms} мс). Включаю…";
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор: работают {working.Count}: " +
-                       string.Join(", ", working.OrderBy(w => w.Ms).Select(w => $"{w.FileName} ({w.Ms} мс)")));
-                var ok = await _svc.StartAsync(best.FileName);
-                TargetTestStatus = ok
-                    ? $"{spec.Description}: подключено через «{best.FileName}» ({best.Ms} мс)."
-                    : $"{spec.Description}: лучшая стратегия «{best.FileName}», но запустить её не удалось — смотрите журнал.";
+                TargetTestStatus = $"«{domain}» добавлен в список обхода (list-general-user.txt). " +
+                                   "Включите обход, чтобы применить.";
             }
-        }
-        catch (OperationCanceledException)
-        {
-            TargetTestStatus = "Проверка отменена.";
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] Подбор под адрес отменён.");
-            await _svc.StopAsync();
         }
         catch (Exception ex)
         {
-            TargetTestStatus = "Ошибка проверки: " + ex.Message;
-            LogAdd($"[ERR] Подбор под адрес: {ex}");
+            TargetTestStatus = "Ошибка: " + ex.Message;
+            LogAdd($"[ERR] Добавление в обход: {ex}");
         }
         finally
         {
-            _targetCts?.Dispose();
-            _targetCts = null;
             IsTargetTesting = false;
         }
     }
@@ -2613,6 +2601,14 @@ public class MainViewModel : INotifyPropertyChanged
         SelectedStrategy = DpiService.BuiltinSniStrategyName;
         SniStatus = $"Выбрана стратегия «{DpiService.BuiltinSniStrategyName}» с донором {SniDonor}. Нажмите «Подключение».";
         LogAdd($"[{DateTime.Now:HH:mm:ss}] Маскировка SNI: донор {SniDonor}, стратегия выбрана.");
+    }
+
+    // ====== Автолист доменов (приём из zapret2) ======
+    private bool _autoHostlist;
+    public bool AutoHostlist
+    {
+        get => _autoHostlist;
+        set { _autoHostlist = value; _svc.AutoHostlist = value; OnPropertyChanged(); SaveSettings(); }
     }
 
     // ====== Оформление (Mica) ======

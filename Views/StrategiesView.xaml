@@ -30,7 +30,7 @@
             </StackPanel>
         </Grid>
 
-        <!-- Подбор под свой адрес -->
+        <!-- Добавить сайт или сервер в обход -->
         <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="14">
             <StackPanel>
                 <Grid>
@@ -53,41 +53,15 @@
                              ToolTip="Например: https://rutracker.org  или  1.2.3.4:27015"/>
 
                     <local:InfoIcon Grid.Column="2" VerticalAlignment="Center"
-                                    InfoText="Вставьте адрес и нажмите «Подобрать». Для сайта проверяется реальный HTTPS-ответ, для игрового сервера. TCP-подключение (host:port). Приложение по очереди включает все стратегии, проверяет именно этот адрес, показывает список рабочих с временем отклика и включает самую быструю. Примеры: https://rutracker.org, discordsrv.com:443, 203.0.113.5:27015"/>
+                                    InfoText="Вставьте адрес сайта или сервера и нажмите «Добавить в обход». Домен попадёт в файл list-general-user.txt (тот же, что и в оригинальном списке lists), и Nokron начнёт применять к нему стратегии обхода. Если обход включён, движок перезапустится автоматически. Примеры: https://rutracker.org, discordsrv.com, 203.0.113.5:27015"/>
 
-                    <Button x:Name="TargetGo" Grid.Column="3" Content="Подобрать" Style="{StaticResource PrimaryButton}"
+                    <Button x:Name="TargetGo" Grid.Column="3" Content="Добавить в обход" Style="{StaticResource PrimaryButton}"
                             Height="36" Padding="18,0" Margin="10,0,0,0" VerticalAlignment="Center"
                             Click="TestTarget_Click" IsEnabled="{Binding CanTestTarget}"/>
-
-                    <Button Grid.Column="4" Content="Отмена" Style="{StaticResource GhostButton}"
-                            Height="36" Padding="14,0" Margin="8,0,0,0" VerticalAlignment="Center"
-                            Click="CancelTarget_Click"
-                            Visibility="{Binding IsTargetTesting, Converter={StaticResource BoolToVis}}"/>
                 </Grid>
 
                 <TextBlock Text="{Binding TargetTestStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
                            TextWrapping="Wrap" Margin="0,10,0,0"/>
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding AutoSelectProgress, Mode=OneWay}"
-                             Background="#1E1813" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Margin="0,8,0,0"
-                             Visibility="{Binding IsTargetTesting, Converter={StaticResource BoolToVis}}"/>
-                <ItemsControl ItemsSource="{Binding TargetResults}" Margin="0,6,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Line}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Ok}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
             </StackPanel>
         </Border>
 

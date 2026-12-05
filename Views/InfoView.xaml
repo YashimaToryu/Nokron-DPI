@@ -25,7 +25,7 @@
 
                     <TextBlock Text="Почему так называется" FontWeight="SemiBold" Margin="0,16,0,6"/>
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" LineHeight="20"
-                               Text="Nokron — вечный город из Elden Ring: тихий, подсвеченный луной и незаметный для тех, кто смотрит. Название и оформление придуманы для этой программы, игровые материалы и логотипы не используются."/>
+                               Text="Nokron — тихое, подсвеченное луной имя: программа такая же незаметная для тех, кто смотрит. Название и оформление придуманы специально для этой программы."/>
                 </StackPanel>
             </Border>
 
