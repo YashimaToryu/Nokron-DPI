@@ -32,6 +32,10 @@ public class ListEditor
     /// <summary>Нормализует ввод: убирает схему, путь, порт, звёздочку.</summary>
     public static string Normalize(string input)
     {
+        // Быстрое ядро на Rust; при его отсутствии — прежняя C#-логика.
+        var fast = RustBridge.NormalizeDomain(input ?? string.Empty);
+        if (fast != null) return fast;
+
         var s = (input ?? string.Empty).Trim().Trim('"', '\'', ',', ';');
         if (s.Length == 0) return string.Empty;
         if (s.Contains("://")) s = s[(s.IndexOf("://", StringComparison.Ordinal) + 3)..];

@@ -218,6 +218,49 @@ public partial class App : System.Windows.Application
                 W("CHECK order_smart сохранил все: " + (ordered != null && ordered.Count == items.Length));
                 W("CHECK order_smart пресет первым: " + (ordered != null && ordered.Count > 0 && ordered[0] == "general (ALT).bat"));
 
+                // --- новые модули: прогноз, SNI, чистка кэша, нормализация домена ---
+                var pred = RustBridge.Predict("general (FAKE TLS AUTO).bat", "general (FAKE TLS AUTO).bat",
+                    new[] { "general (FAKE TLS AUTO).bat", "general (ALT).bat" }, 10, 9, 20);
+                W("predict: " + pred);
+                W("CHECK predict >50: " + (pred != null && pred.Value > 50));
+                W("CHECK predict в диапазоне: " + (pred != null && pred.Value >= 0 && pred.Value <= 100));
+
+                var dom = RustBridge.NormalizeDomain("  \"HTTPS://Example.COM:8443/path?x=1\"  ");
+                W("normalize_domain: " + dom);
+                W("CHECK normalize_domain: " + (dom == "example.com"));
+
+                var tmpSrc = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sni-src.bin");
+                var tmpDst = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sni-dst.bin");
+                var donor = "ya.ru";
+                var fakeSni = new byte[64];
+                // вручную собираем расширение server_name: 00 00 <len16> 00 <namelen16> <name>
+                var nameBytes = System.Text.Encoding.ASCII.GetBytes("www.example.com");
+                fakeSni[0] = 0; fakeSni[1] = 0;
+                fakeSni[2] = 0; fakeSni[3] = (byte)(3 + nameBytes.Length);
+                fakeSni[4] = 0;
+                fakeSni[5] = 0; fakeSni[6] = (byte)nameBytes.Length;
+                Array.Copy(nameBytes, 0, fakeSni, 7, nameBytes.Length);
+                System.IO.File.WriteAllBytes(tmpSrc, fakeSni);
+                var sni = RustBridge.RewriteSni(tmpSrc, donor, tmpDst);
+                var sniOut = System.IO.File.Exists(tmpDst) ? System.Text.Encoding.ASCII.GetString(System.IO.File.ReadAllBytes(tmpDst), 7, nameBytes.Length) : "";
+                W($"rewrite_sni: ok={sni?.Ok} msg={sni?.Message} first={sniOut}");
+                W("CHECK rewrite_sni: " + (sni != null && sni.Ok && sniOut.StartsWith(donor)));
+                try { System.IO.File.Delete(tmpSrc); System.IO.File.Delete(tmpDst); } catch { }
+
+                var now = DateTime.Now;
+                var seen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["1.2.3.4:27015"] = now,
+                    ["5.6.7.8:27015"] = now.AddDays(-30),
+                };
+                var pruned = RustBridge.PruneEndpoints(
+                    new[] { "1.2.3.4:27015", "5.6.7.8:27015", "9.9.9.9:27015" },
+                    seen, now.AddDays(-1), now, TimeSpan.FromDays(14), TimeSpan.FromHours(6), 8);
+                W("prune: " + string.Join(",", pruned ?? new List<string>()));
+                W("CHECK prune оставил живой: " + (pruned != null && pruned.Contains("1.2.3.4:27015")));
+                W("CHECK prune убрал старый: " + (pruned != null && !pruned.Contains("5.6.7.8:27015")));
+                W("CHECK prune убрал неотвечавший: " + (pruned != null && !pruned.Contains("9.9.9.9:27015")));
+
                 W("ГОТОВО");
             }
             catch (Exception ex) { W("ОШИБКА: " + ex); }

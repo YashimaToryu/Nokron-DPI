@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -11,9 +11,9 @@
     <AssemblyName>Nokron</AssemblyName>
     <Product>Nokron DPI</Product>
     <Title>Nokron DPI</Title>
-    <Version>1.6.3</Version>
-    <AssemblyVersion>1.6.3.0</AssemblyVersion>
-    <FileVersion>1.6.3.0</FileVersion>
+    <Version>1.6.4</Version>
+    <AssemblyVersion>1.6.4.0</AssemblyVersion>
+    <FileVersion>1.6.4.0</FileVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
@@ -24,7 +24,7 @@
     <Resource Include="app.ico" />
   </ItemGroup>
 
-  <!-- Р’В«Р вЂ™РЎРѓРЎвЂ Р Р† Р С•Р Т‘Р Р…Р С•Р С exeР’В»: payload.zip Р Р†РЎРѓРЎвЂљРЎР‚Р В°Р С‘Р Р†Р В°Р ВµРЎвЂљРЎРѓРЎРЏ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—РЎР‚Р С‘ -p:EmbedPayload=true -->
+  <!-- Р вЂ™Р’В«Р В РІР‚в„ўР РЋР С“Р РЋРІР‚В Р В Р вЂ  Р В РЎвЂўР В РўвЂР В Р вЂ¦Р В РЎвЂўР В РЎВ exeР вЂ™Р’В»: payload.zip Р В Р вЂ Р РЋР С“Р РЋРІР‚С™Р РЋР вЂљР В Р’В°Р В РЎвЂР В Р вЂ Р В Р’В°Р В Р’ВµР РЋРІР‚С™Р РЋР С“Р РЋР РЏ Р РЋРІР‚С™Р В РЎвЂўР В Р’В»Р РЋР Р‰Р В РЎвЂќР В РЎвЂў Р В РЎвЂ”Р РЋР вЂљР В РЎвЂ -p:EmbedPayload=true -->
   <ItemGroup Condition="'$(EmbedPayload)' == 'true'">
     <EmbeddedResource Include="payload.zip" LogicalName="ZapretGUI.payload.zip" />
   </ItemGroup>
@@ -50,3 +50,4 @@
   </ItemGroup>
 
 </Project>
+

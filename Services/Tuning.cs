@@ -45,6 +45,10 @@ public static class Tuning
     {
         try
         {
+            // Быстрое ядро на Rust; при его отсутствии — прежняя C#-реализация.
+            var fast = RustBridge.RewriteSni(sourceFile, donor, targetFile);
+            if (fast != null) return (fast.Ok, fast.Message);
+
             if (!File.Exists(sourceFile)) return (false, "исходный fake-пакет не найден");
             var data = File.ReadAllBytes(sourceFile);
 
@@ -80,9 +84,18 @@ public static class Tuning
     /// </summary>
     public static double Predict(string strategy, string? provider)
     {
+        // Собираем факты здесь, арифметику делает ядро на Rust.
+        var best = ProviderHistory.BestFor(provider) ?? "";
+        var preset = ProviderProfile.For(provider)?.Preferred;
+        var stats = StrategyStats.Get(strategy);
+        var attempts = stats?.Attempts ?? 0;
+        var successes = stats?.Successes ?? 0;
+
+        var fast = RustBridge.Predict(strategy, best, preset, attempts, successes, DateTime.Now.Hour);
+        if (fast != null) return Math.Clamp(fast.Value, 0, 100);
+
         double score = 50;
 
-        var best = ProviderHistory.BestFor(provider);
         if (!string.IsNullOrEmpty(best))
         {
             if (strategy == best) score += 25;
@@ -90,16 +103,15 @@ public static class Tuning
                      best.Contains("FAKE", StringComparison.OrdinalIgnoreCase)) score += 8;
         }
 
-        var preset = ProviderProfile.For(provider);
-        if (preset != null)
+        var presetProfile = ProviderProfile.For(provider);
+        if (presetProfile != null)
         {
-            var index = Array.FindIndex(preset.Preferred, p => p == strategy);
+            var index = Array.FindIndex(presetProfile.Preferred, p => p == strategy);
             if (index == 0) score += 15;
             else if (index == 1) score += 10;
             else if (index > 1) score += 5;
         }
 
-        var stats = StrategyStats.Get(strategy);
         if (stats != null && stats.Attempts >= 3)
         {
             var rate = (double)stats.Successes / stats.Attempts;

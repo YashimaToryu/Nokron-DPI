@@ -753,6 +753,238 @@ pub extern "C" fn nokron_order_smart(
 }
 
 // ---------------------------------------------------------------------------
+// Прогноз успешности стратегии (эвристика вместо ML)
+// ---------------------------------------------------------------------------
+
+/// Возвращает {"score":0..100}. Факты передаются как есть, вся арифметика тут.
+#[no_mangle]
+pub extern "C" fn nokron_predict(
+    strategy: *const c_char,
+    best: *const c_char,
+    preset_list: *const c_char,
+    attempts: u32,
+    successes: u32,
+    hour: u32,
+) -> *mut c_char {
+    let strategy = cstr_to_string(strategy);
+    let best = cstr_to_string(best);
+    let preset_s = cstr_to_string(preset_list);
+    let preset: Vec<String> = preset_s
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+
+    let upper = strategy.to_uppercase();
+    let is_fake = upper.contains("FAKE");
+    let mut score: f64 = 50.0;
+
+    if !best.is_empty() {
+        if strategy == best {
+            score += 25.0;
+        } else if is_fake && best.to_uppercase().contains("FAKE") {
+            score += 8.0;
+        }
+    }
+
+    if !preset.is_empty() {
+        if let Some(idx) = preset.iter().position(|p| p == &strategy) {
+            score += match idx {
+                0 => 15.0,
+                1 => 10.0,
+                _ => 5.0,
+            };
+        }
+    }
+
+    if attempts >= 3 {
+        let rate = successes as f64 / attempts as f64;
+        score = score * 0.5 + rate * 100.0 * 0.5;
+    }
+
+    // вечером DPI активнее: профили с fake чуть выигрывают
+    if (18..=23).contains(&hour) && is_fake {
+        score += 4.0;
+    }
+
+    let score = score.clamp(0.0, 100.0);
+    to_cstr(format!("{{\"score\":{:.2}}}", score))
+}
+
+// ---------------------------------------------------------------------------
+// Подмена SNI в готовом fake-пакете ClientHello
+// ---------------------------------------------------------------------------
+
+/// Читает source, находит расширение server_name и заменяет имя на donor той же
+/// длины, пишет в target. Возвращает {"ok":bool,"message":"..."}.
+#[no_mangle]
+pub extern "C" fn nokron_rewrite_sni(
+    source: *const c_char,
+    donor: *const c_char,
+    target: *const c_char,
+) -> *mut c_char {
+    let source = cstr_to_string(source);
+    let donor = cstr_to_string(donor);
+    let target = cstr_to_string(target);
+
+    let data = match std::fs::read(&source) {
+        Ok(d) => d,
+        Err(_) => return sni_result(false, "исходный fake-пакет не найден"),
+    };
+    let mut d = data;
+
+    let mut i = 0usize;
+    while i + 9 < d.len() {
+        // extension_type = server_name (00 00)
+        if !(d[i] == 0 && d[i + 1] == 0) {
+            i += 1;
+            continue;
+        }
+        let len = ((d[i + 2] as usize) << 8) | (d[i + 3] as usize);
+        if len == 0 || i + 4 + len > d.len() {
+            i += 1;
+            continue;
+        }
+        if d[i + 4] != 0 {
+            i += 1;
+            continue;
+        }
+        let name_len = ((d[i + 5] as usize) << 8) | (d[i + 6] as usize);
+        if name_len == 0 || i + 7 + name_len > d.len() {
+            i += 1;
+            continue;
+        }
+
+        let current = String::from_utf8_lossy(&d[i + 7..i + 7 + name_len]).to_string();
+        if !current.contains('.') {
+            i += 1;
+            continue;
+        }
+
+        let donor_bytes = donor.as_bytes();
+        if donor_bytes.len() > name_len {
+            return sni_result(
+                false,
+                &format!("донор {} длиннее исходного имени ({} байт)", donor, name_len),
+            );
+        }
+        let mut name = donor_bytes.to_vec();
+        name.resize(name_len, b'.');
+        d[i + 7..i + 7 + name_len].copy_from_slice(&name);
+
+        if std::fs::write(&target, &d).is_err() {
+            return sni_result(false, "не удалось записать результат");
+        }
+        return sni_result(
+            true,
+            &format!("SNI заменён: {} -> {} ({} байт)", current, donor, name_len),
+        );
+    }
+
+    sni_result(false, "в файле не найдено поле SNI")
+}
+
+fn sni_result(ok: bool, message: &str) -> *mut c_char {
+    to_cstr(format!(
+        "{{\"ok\":{},\"message\":\"{}\"}}",
+        if ok { "true" } else { "false" },
+        json_escape(message)
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Чистка кэша адресов серверов игры
+// ---------------------------------------------------------------------------
+
+/// endpoints — адреса через \n; last_seen — строки "адрес\t<unix_ms>".
+/// Убирает адреса, не отвечавшие дольше max_age_ms, оставляет свежие и топ по
+/// времени ответа, если их больше max_endpoints. Возвращает {"endpoints":[...]}.
+#[no_mangle]
+pub extern "C" fn nokron_prune_endpoints(
+    endpoints: *const c_char,
+    last_seen: *const c_char,
+    updated_ms: i64,
+    now_ms: i64,
+    max_age_ms: i64,
+    fresh_ms: i64,
+    max_endpoints: usize,
+) -> *mut c_char {
+    let eps_s = cstr_to_string(endpoints);
+    let seen_s = cstr_to_string(last_seen);
+
+    let mut eps: Vec<String> = eps_s
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+
+    let mut seen: Vec<(String, i64)> = Vec::new();
+    for line in seen_s.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(pos) = line.rfind('\t') {
+            let name = &line[..pos];
+            let ms: i64 = line[pos + 1..].trim().parse().unwrap_or(0);
+            seen.push((name.to_string(), ms));
+        }
+    }
+    let seen_of = |ep: &str| -> Option<i64> {
+        seen.iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(ep))
+            .map(|(_, ms)| *ms)
+    };
+
+    let fresh = now_ms - updated_ms < fresh_ms;
+
+    // кандидаты на удаление: не отвечали никогда или ответ устарел
+    let mut dead: Vec<String> = eps
+        .iter()
+        .filter(|ep| match seen_of(ep) {
+            None => true,
+            Some(ms) => now_ms - ms > max_age_ms,
+        })
+        .cloned()
+        .collect();
+
+    // если запись совсем свежая — не выбрасываем ни разу не отвечавшие
+    if fresh {
+        dead.retain(|ep| seen_of(ep).is_some());
+    }
+
+    eps.retain(|ep| !dead.iter().any(|d| d.eq_ignore_ascii_case(ep)));
+
+    if eps.len() > max_endpoints {
+        eps.sort_by(|a, b| {
+            let am = seen_of(a).unwrap_or(i64::MIN);
+            let bm = seen_of(b).unwrap_or(i64::MIN);
+            bm.cmp(&am)
+        });
+        eps.truncate(max_endpoints);
+    }
+
+    let arr: Vec<String> = eps
+        .iter()
+        .map(|e| format!("\"{}\"", json_escape(e)))
+        .collect();
+    to_cstr(format!("{{\"endpoints\":[{}]}}", arr.join(",")))
+}
+
+// ---------------------------------------------------------------------------
+// Нормализация одного домена (для редактора списков)
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn nokron_normalize_domain(input: *const c_char) -> *mut c_char {
+    let raw = cstr_to_string(input);
+    // как в C#-редакторе: срезаем кавычки, запятые, точки с запятой по краям
+    let cleaned = raw.trim_matches(|c: char| {
+        c == '"' || c == '\'' || c == ',' || c == ';' || c.is_whitespace()
+    });
+    to_cstr(extract_host(cleaned))
+}
+
+// ---------------------------------------------------------------------------
 // Служебное
 // ---------------------------------------------------------------------------
 

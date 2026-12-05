@@ -75,6 +75,28 @@ public static class RustBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string preset);
 
     [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_predict(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string strategy,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string best,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string presetList,
+        uint attempts, uint successes, uint hour);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_rewrite_sni(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string source,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string donor,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string target);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_prune_endpoints(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string endpoints,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string lastSeen,
+        long updatedMs, long nowMs, long maxAgeMs, long freshMs, UIntPtr maxEndpoints);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_normalize_domain([MarshalAs(UnmanagedType.LPUTF8Str)] string input);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void nokron_free_string(IntPtr ptr);
 
     /// <summary>Читает C-строку (UTF-8) и освобождает память через nokron_free_string.</summary>
@@ -252,6 +274,100 @@ public static class RustBridge
             var outText = ConsumeString(nokron_order_smart(itemsText, histBest ?? "", scoresText, presetText));
             if (string.IsNullOrEmpty(outText)) return null;
             return outText.Split('\n').Where(s => s.Length > 0).ToList();
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Прогноз успешности стратегии 0..100 на Rust. null — если DLL нет.
+    /// Все входные факты уже посчитаны в C# (история, пресет, статистика).
+    /// </summary>
+    public static double? Predict(string strategy, string? providerBest, IEnumerable<string>? preset, int attempts, int successes, int hour)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var presetText = string.Join("\n", preset ?? Array.Empty<string>());
+            var json = ConsumeString(nokron_predict(strategy ?? "", providerBest ?? "", presetText,
+                (uint)Math.Max(0, attempts), (uint)Math.Max(0, successes), (uint)Math.Max(0, hour)));
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("score", out var s)) return s.GetDouble();
+            return null;
+        }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Подмена SNI в готовом fake-пакете на Rust. null — если DLL нет.</summary>
+    public static SniRewriteResult? RewriteSni(string sourceFile, string donor, string targetFile)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var json = ConsumeString(nokron_rewrite_sni(sourceFile ?? "", donor ?? "", targetFile ?? ""));
+            return SniRewriteResult.Parse(json);
+        }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Чистка адресов сервера игры на Rust. null — если DLL нет.</summary>
+    public static List<string>? PruneEndpoints(
+        IReadOnlyList<string> endpoints,
+        IReadOnlyDictionary<string, DateTime> lastSeen,
+        DateTime updated,
+        DateTime now,
+        TimeSpan maxAge,
+        TimeSpan fresh,
+        int maxEndpoints)
+    {
+        if (!EnsureLoaded()) return null;
+        try
+        {
+            var epsText = string.Join("\n", endpoints);
+            var seenText = string.Join("\n", lastSeen.Select(kv => kv.Key + "\t" + new DateTimeOffset(kv.Value).ToUnixTimeMilliseconds()));
+            var json = ConsumeString(nokron_prune_endpoints(epsText, seenText,
+                new DateTimeOffset(updated).ToUnixTimeMilliseconds(),
+                new DateTimeOffset(now).ToUnixTimeMilliseconds(),
+                (long)maxAge.TotalMilliseconds,
+                (long)fresh.TotalMilliseconds,
+                (UIntPtr)(uint)maxEndpoints));
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("endpoints", out var arr) || arr.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return null;
+            var result = new List<string>();
+            foreach (var item in arr.EnumerateArray()) result.Add(item.GetString() ?? "");
+            return result;
+        }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Нормализация одного домена на Rust. null — если DLL нет.</summary>
+    public static string? NormalizeDomain(string input)
+    {
+        if (!EnsureLoaded()) return null;
+        try { return ConsumeString(nokron_normalize_domain(input ?? "")); }
+        catch { return null; }
+    }
+}
+
+/// <summary>Результат подмены SNI из ядра на Rust.</summary>
+public sealed class SniRewriteResult
+{
+    public bool Ok { get; init; }
+    public string Message { get; init; } = string.Empty;
+
+    public static SniRewriteResult? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("ok", out var ok)) return null;
+            return new SniRewriteResult
+            {
+                Ok = ok.GetBoolean(),
+                Message = r.TryGetProperty("message", out var m) ? (m.GetString() ?? "") : "",
+            };
         }
         catch { return null; }
     }

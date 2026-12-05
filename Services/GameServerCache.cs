@@ -86,8 +86,21 @@ public static class GameServerCache
     /// <summary>Убирает из записи адреса, которые не отвечали дольше MaxAge.</summary>
     private static int PruneEntry(Entry entry)
     {
-        var removed = 0;
         var now = DateTime.Now;
+
+        // Чистку списка делает ядро на Rust; C# — резерв.
+        var fast = RustBridge.PruneEndpoints(
+            entry.Endpoints, entry.LastSeen, entry.Updated, now, MaxAge, TimeSpan.FromHours(6), MaxEndpoints);
+        if (fast != null)
+        {
+            var kept = new HashSet<string>(fast, StringComparer.OrdinalIgnoreCase);
+            var gone = entry.Endpoints.Where(ep => !kept.Contains(ep)).ToList();
+            foreach (var ep in gone) entry.LastSeen.Remove(ep);
+            entry.Endpoints = fast;
+            return gone.Count;
+        }
+
+        var removed2 = 0;
 
         var dead = entry.Endpoints
             .Where(ep => !entry.LastSeen.TryGetValue(ep, out var seen) || now - seen > MaxAge)
@@ -101,7 +114,7 @@ public static class GameServerCache
         {
             entry.Endpoints.RemoveAll(x => x.Equals(ep, StringComparison.OrdinalIgnoreCase));
             entry.LastSeen.Remove(ep);
-            removed++;
+            removed2++;
         }
 
         if (entry.Endpoints.Count > MaxEndpoints)
@@ -113,7 +126,7 @@ public static class GameServerCache
             entry.Endpoints = keep;
         }
 
-        return removed;
+        return removed2;
     }
 
     /// <summary>Полная чистка кэша: устаревшие адреса и записи давно неигранных игр.</summary>
