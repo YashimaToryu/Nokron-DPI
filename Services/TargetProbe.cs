@@ -90,6 +90,10 @@ public static class TargetProbe
 
     private static async Task<(bool Ok, long Ms, string Error)> HttpAsync(TargetSpec spec, CancellationToken ct)
     {
+        // Основная проверка — ядро на Rust (TLS + запрос + разбор ответа), без накладных расходов .NET.
+        var fast = await Task.Run(() => RustBridge.HttpProbe(spec.Host, spec.Port, 7000), ct);
+        if (fast != null) return (fast.Ok, fast.Ms, fast.Error);
+
         var sw = Stopwatch.StartNew();
         try
         {
@@ -112,6 +116,10 @@ public static class TargetProbe
 
     private static async Task<(bool Ok, long Ms, string Error)> TcpAsync(TargetSpec spec, CancellationToken ct)
     {
+        // Основная проверка — ядро на Rust.
+        var fast = await Task.Run(() => RustBridge.TcpProbe(spec.Host, spec.Port, 5000), ct);
+        if (fast != null) return (fast.Ok, fast.Ms, fast.Error);
+
         var sw = Stopwatch.StartNew();
         try
         {

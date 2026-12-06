@@ -14,7 +14,6 @@ public partial class StealthView : System.Windows.Controls.UserControl
             if (App.ViewModel == null) return;
             await App.ViewModel.RefreshEchInfoAsync();
             await App.ViewModel.RefreshQuicAsync();
-            await App.ViewModel.RefreshWarpAsync();
         };
     }
 
@@ -29,10 +28,6 @@ public partial class StealthView : System.Windows.Controls.UserControl
 
     private async void RustProbe_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RustProbeAsync(); }
     private void RustLog_Click(object sender, RoutedEventArgs e) { VM?.RustLogAnalysis(); }
-
-    private async void WarpOn_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.WarpConnectAsync(); }
-    private async void WarpOff_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.WarpDisconnectAsync(); }
-    private async void WarpRefresh_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.RefreshWarpAsync(); }
 
     private async void Tune_Click(object sender, RoutedEventArgs e) { if (VM != null) await VM.TuneAsync(); }
 

@@ -985,6 +985,166 @@ pub extern "C" fn nokron_normalize_domain(input: *const c_char) -> *mut c_char {
 }
 
 // ---------------------------------------------------------------------------
+// Сетевые проверки цели и разбор HTTP-ответов
+// ---------------------------------------------------------------------------
+
+/// Итог проверки в JSON: {"ok":bool,"ms":u64,"error":"..."}
+fn probe_result(ok: bool, ms: u64, error: &str) -> *mut c_char {
+    to_cstr(format!(
+        r#"{{"ok":{},"ms":{},"error":"{}"}}"#,
+        ok,
+        ms,
+        json_escape(error)
+    ))
+}
+
+fn short_err(s: &str) -> String {
+    let mut out: String = s.chars().take(90).collect();
+    if s.chars().count() > 90 {
+        out.push('…');
+    }
+    out
+}
+
+fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || hay.len() < needle.len() {
+        return None;
+    }
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Код статуса из строки "HTTP/1.1 200 OK".
+fn parse_status_line(line: &[u8]) -> Option<u16> {
+    let text = String::from_utf8_lossy(line);
+    let first = text.lines().next()?;
+    let mut parts = first.split_whitespace();
+    let _proto = parts.next()?;
+    parts.next()?.parse::<u16>().ok()
+}
+
+/// HTTPS-проверка: TCP + TLS-рукопожатие с SNI хоста, GET /, разбор статуса и тела.
+#[no_mangle]
+pub extern "C" fn nokron_http_probe(
+    host: *const c_char,
+    port: u16,
+    timeout_ms: u32,
+) -> *mut c_char {
+    use std::io::{Read, Write};
+
+    let host = cstr_to_string(host);
+    let start = Instant::now();
+    let addr = match resolve(&host, port) {
+        Some(a) => a,
+        None => return probe_result(false, 0, "не удалось разрешить имя"),
+    };
+
+    let tcp = match TcpStream::connect_timeout(&addr, Duration::from_millis(timeout_ms as u64)) {
+        Ok(s) => s,
+        Err(_) => return probe_result(false, start.elapsed().as_millis() as u64, "нет соединения"),
+    };
+    let _ = tcp.set_read_timeout(Some(Duration::from_millis(timeout_ms as u64)));
+    let _ = tcp.set_write_timeout(Some(Duration::from_millis(timeout_ms as u64)));
+
+    let connector = match native_tls::TlsConnector::builder().build() {
+        Ok(c) => c,
+        Err(_) => return probe_result(false, start.elapsed().as_millis() as u64, "TLS недоступен"),
+    };
+    let mut tls = match connector.connect(&host, tcp) {
+        Ok(s) => s,
+        Err(e) => {
+            return probe_result(false, start.elapsed().as_millis() as u64, &short_err(&e.to_string()))
+        }
+    };
+
+    let req = format!(
+        "GET / HTTP/1.1\r\nHost: {}\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+        host
+    );
+    if tls.write_all(req.as_bytes()).is_err() {
+        return probe_result(false, start.elapsed().as_millis() as u64, "ошибка отправки");
+    }
+    let _ = tls.flush();
+
+    let mut buf = vec![0u8; 8192];
+    let mut total: Vec<u8> = Vec::new();
+    loop {
+        match tls.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                total.extend_from_slice(&buf[..n]);
+                if total.len() >= 4096 {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    let ms = start.elapsed().as_millis() as u64;
+    let status = parse_status_line(&total).unwrap_or(0);
+    if status == 0 {
+        return probe_result(false, ms, "пустой ответ");
+    }
+    if status >= 500 {
+        return probe_result(false, ms, &format!("HTTP {}", status));
+    }
+    let has_body = match find_subslice(&total, b"\r\n\r\n") {
+        Some(pos) => total.len() > pos + 4,
+        None => false,
+    };
+    let ok = has_body || status == 204;
+    probe_result(ok, ms, if ok { "" } else { "пустой ответ" })
+}
+
+/// TCP-проверка: только установка соединения.
+#[no_mangle]
+pub extern "C" fn nokron_tcp_probe(host: *const c_char, port: u16, timeout_ms: u32) -> *mut c_char {
+    let host = cstr_to_string(host);
+    let start = Instant::now();
+    let addr = match resolve(&host, port) {
+        Some(a) => a,
+        None => return probe_result(false, 0, "не удалось разрешить имя"),
+    };
+    match TcpStream::connect_timeout(&addr, Duration::from_millis(timeout_ms as u64)) {
+        Ok(_) => probe_result(true, start.elapsed().as_millis() as u64, ""),
+        Err(_) => probe_result(false, start.elapsed().as_millis() as u64, "нет соединения"),
+    }
+}
+
+/// Разбор заголовков HTTP-ответа: статус, Server, Content-Type, Location.
+#[no_mangle]
+pub extern "C" fn nokron_parse_http_headers(head: *const c_char) -> *mut c_char {
+    let text = cstr_to_string(head);
+    let mut status = 0u16;
+    let mut server = String::new();
+    let mut content_type = String::new();
+    let mut location = String::new();
+    for (i, line) in text.split("\r\n").enumerate() {
+        if i == 0 {
+            status = parse_status_line(line.as_bytes()).unwrap_or(0);
+            continue;
+        }
+        if let Some(pos) = line.find(':') {
+            let name = line[..pos].trim().to_lowercase();
+            let value = line[pos + 1..].trim().to_string();
+            match name.as_str() {
+                "server" => server = value,
+                "content-type" => content_type = value,
+                "location" => location = value,
+                _ => {}
+            }
+        }
+    }
+    to_cstr(format!(
+        r#"{{"status":{},"server":"{}","content_type":"{}","location":"{}"}}"#,
+        status,
+        json_escape(&server),
+        json_escape(&content_type),
+        json_escape(&location)
+    ))
+}
+
+// ---------------------------------------------------------------------------
 // Служебное
 // ---------------------------------------------------------------------------
 

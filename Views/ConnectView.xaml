@@ -6,14 +6,14 @@
             <!-- Один круг: обход DPI -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <!-- Обход -->
-                <Grid Width="140" Height="140">
-                    <Ellipse x:Name="PulseRing" Width="140" Height="140" Stroke="{StaticResource AccentBrush}"
+                <Grid Width="172" Height="172">
+                    <Ellipse x:Name="PulseRing" Width="172" Height="172" Stroke="{StaticResource AccentBrush}"
                              StrokeThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.RenderTransform>
                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                         </Ellipse.RenderTransform>
                     </Ellipse>
-                    <Grid x:Name="PowerBtn" Width="135" Height="135" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    <Grid x:Name="PowerBtn" Width="166" Height="166" HorizontalAlignment="Center" VerticalAlignment="Center"
                           Background="Transparent" Cursor="Hand"
                           MouseLeftButtonUp="Power_Click" MouseEnter="Power_Enter" MouseLeave="Power_Leave">
                         <Ellipse x:Name="PowerBg" StrokeThickness="2" Stroke="#2C3656">

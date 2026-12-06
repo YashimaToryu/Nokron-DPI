@@ -21,10 +21,8 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="22,22,16,18">
-                    <TextBlock Text="NOKRON" FontSize="24" FontWeight="Bold" Foreground="{StaticResource AccentSoftBrush}"
+                    <TextBlock Text="Nokron DPI" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentSoftBrush}"
                                FontFamily="Segoe UI Semibold"/>
-                    <TextBlock Text="DPI · вечный контур" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
-                               Margin="2,2,0,0"/>
                 </StackPanel>
 
                 <StackPanel Grid.Row="1" Margin="0,6,0,0">
@@ -86,7 +84,7 @@
 
                 <StackPanel Grid.Row="2" Margin="22,0,22,18">
                     <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Nokron DPI v1.5.1" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
+                    <TextBlock Text="{Binding AppVersion, StringFormat='Nokron DPI v{0}'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
                     <TextBlock x:Name="AdminStatus" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0"/>
                 </StackPanel>
             </Grid>

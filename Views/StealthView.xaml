@@ -144,26 +144,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Cloudflare WARP -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Cloudflare WARP" FontWeight="SemiBold"/>
-                        <local:InfoIcon InfoText="WARP — это туннель Cloudflare. Nokron не поднимает его сам, а управляет уже установленным клиентом через warp-cli: подключить, отключить, посмотреть состояние. Внимание: при включённом WARP трафик идёт через туннель, поэтому замеры и автоподбор стратегий будут недостоверными — как и с любым VPN. Для обхода блокировок WARP обычно не нужен, он полезен как резервный канал."/>
-                    </StackPanel>
-                    <TextBlock Text="{Binding WarpStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
-                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <WrapPanel Margin="0,10,0,0">
-                        <Button Content="Подключить WARP" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"
-                                Click="WarpOn_Click" IsEnabled="{Binding WarpEnabled}"/>
-                        <Button Content="Отключить" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
-                                Click="WarpOff_Click" IsEnabled="{Binding WarpEnabled}"/>
-                        <Button Content="Обновить статус" Style="{StaticResource GhostButton}" Margin="0,0,8,8"
-                                Click="WarpRefresh_Click"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
             <!-- Тонкая настройка -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>

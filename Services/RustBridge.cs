@@ -97,6 +97,17 @@ public static class RustBridge
     private static extern IntPtr nokron_normalize_domain([MarshalAs(UnmanagedType.LPUTF8Str)] string input);
 
     [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_http_probe(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string host, ushort port, uint timeoutMs);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_tcp_probe(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string host, ushort port, uint timeoutMs);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr nokron_parse_http_headers([MarshalAs(UnmanagedType.LPUTF8Str)] string head);
+
+    [DllImport("nokron_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void nokron_free_string(IntPtr ptr);
 
     /// <summary>Читает C-строку (UTF-8) и освобождает память через nokron_free_string.</summary>
@@ -345,6 +356,86 @@ public static class RustBridge
     {
         if (!EnsureLoaded()) return null;
         try { return ConsumeString(nokron_normalize_domain(input ?? "")); }
+        catch { return null; }
+    }
+
+    /// <summary>HTTPS-проверка цели силами ядра (TLS + запрос + разбор ответа).</summary>
+    public static ProbeResult? HttpProbe(string host, int port, uint timeoutMs = 7000)
+    {
+        if (!EnsureLoaded()) return null;
+        if (string.IsNullOrWhiteSpace(host) || port < 1 || port > 65535) return null;
+        try { return ProbeResult.Parse(ConsumeString(nokron_http_probe(host, (ushort)port, timeoutMs))); }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>TCP-проверка цели силами ядра (только установка соединения).</summary>
+    public static ProbeResult? TcpProbe(string host, int port, uint timeoutMs = 5000)
+    {
+        if (!EnsureLoaded()) return null;
+        if (string.IsNullOrWhiteSpace(host) || port < 1 || port > 65535) return null;
+        try { return ProbeResult.Parse(ConsumeString(nokron_tcp_probe(host, (ushort)port, timeoutMs))); }
+        catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return null; }
+    }
+
+    /// <summary>Разбор шапки HTTP-ответа: статус, Server, Content-Type, Location.</summary>
+    public static HttpHeaderInfo? ParseHttpHeaders(string head)
+    {
+        if (!EnsureLoaded() || string.IsNullOrEmpty(head)) return null;
+        try { return HttpHeaderInfo.Parse(ConsumeString(nokron_parse_http_headers(head))); }
+        catch { return null; }
+    }
+}
+
+/// <summary>Итог сетевой проверки цели из ядра на Rust.</summary>
+public sealed class ProbeResult
+{
+    public bool Ok { get; init; }
+    public long Ms { get; init; }
+    public string Error { get; init; } = string.Empty;
+
+    public static ProbeResult? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("ok", out var ok)) return null;
+            return new ProbeResult
+            {
+                Ok = ok.GetBoolean(),
+                Ms = r.TryGetProperty("ms", out var ms) && ms.TryGetInt64(out var m) ? m : 0,
+                Error = r.TryGetProperty("error", out var e) ? (e.GetString() ?? "") : "",
+            };
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Разобранные заголовки HTTP-ответа.</summary>
+public sealed class HttpHeaderInfo
+{
+    public int Status { get; init; }
+    public string Server { get; init; } = string.Empty;
+    public string ContentType { get; init; } = string.Empty;
+    public string Location { get; init; } = string.Empty;
+
+    public static HttpHeaderInfo? Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json == "{}") return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("status", out var st)) return null;
+            return new HttpHeaderInfo
+            {
+                Status = st.TryGetInt32(out var s) ? s : 0,
+                Server = r.TryGetProperty("server", out var sv) ? (sv.GetString() ?? "") : "",
+                ContentType = r.TryGetProperty("content_type", out var ct) ? (ct.GetString() ?? "") : "",
+                Location = r.TryGetProperty("location", out var lo) ? (lo.GetString() ?? "") : "",
+            };
+        }
         catch { return null; }
     }
 }

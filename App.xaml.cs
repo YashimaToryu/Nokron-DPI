@@ -261,6 +261,18 @@ public partial class App : System.Windows.Application
                 W("CHECK prune убрал старый: " + (pruned != null && !pruned.Contains("5.6.7.8:27015")));
                 W("CHECK prune убрал неотвечавший: " + (pruned != null && !pruned.Contains("9.9.9.9:27015")));
 
+                var httpProbe = RustBridge.HttpProbe("www.google.com", 443, 8000);
+                W("http_probe: " + (httpProbe == null ? "null" : $"ok={httpProbe.Ok} ms={httpProbe.Ms} err={httpProbe.Error}"));
+                W("CHECK http_probe ок: " + (httpProbe != null && httpProbe.Ok));
+
+                var tcpProbe = RustBridge.TcpProbe("discord.com", 443, 5000);
+                W("tcp_probe: " + (tcpProbe == null ? "null" : $"ok={tcpProbe.Ok} ms={tcpProbe.Ms} err={tcpProbe.Error}"));
+                W("CHECK tcp_probe ок: " + (tcpProbe != null && tcpProbe.Ms > 0));
+
+                var hdr = RustBridge.ParseHttpHeaders("HTTP/1.1 301 Moved\r\nServer: nginx\r\nContent-Type: text/html\r\nLocation: https://x.y/\r\n\r\n");
+                W("headers: " + (hdr == null ? "null" : $"status={hdr.Status} server={hdr.Server} ct={hdr.ContentType} loc={hdr.Location}"));
+                W("CHECK headers: " + (hdr != null && hdr.Status == 301 && hdr.Server == "nginx" && hdr.Location == "https://x.y/"));
+
                 W("ГОТОВО");
             }
             catch (Exception ex) { W("ОШИБКА: " + ex); }

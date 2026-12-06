@@ -1738,6 +1738,9 @@ public class MainViewModel : INotifyPropertyChanged
     }
 
     // ====== Информация ======
+    public string AppVersion =>
+        typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
     private string _updateStatus = "Нажмите «Проверить обновления» — Nokron сверит версию с последним релизом на GitHub.";
     public string UpdateStatus { get => _updateStatus; set { _updateStatus = value; OnPropertyChanged(); } }
 
@@ -1745,7 +1748,7 @@ public class MainViewModel : INotifyPropertyChanged
     {
         get
         {
-            var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.5.0";
+            var version = AppVersion;
             var engine = File.Exists(Path.Combine(AppPaths.Root, "winws.exe")) ? "на месте" : "не найден";
             var strategies = -1;
             try
@@ -2059,123 +2062,6 @@ public class MainViewModel : INotifyPropertyChanged
         catch (Exception ex) { VpnStatus = "Не удалось выбрать файл: " + ex.Message; }
     }
 
-    // ====== Cloudflare WARP ======
-    private readonly WarpService _warp = new();
-    private string _warpStatus = "состояние не проверялось";
-    public string WarpStatus
-    {
-        get => _warpStatus;
-        set
-        {
-            _warpStatus = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(WarpConnected));
-            OnPropertyChanged(nameof(WarpButtonText));
-            OnPropertyChanged(nameof(WarpButtonTip));
-        }
-    }
-
-    /// <summary>WARP подключён (по строке статуса клиента).</summary>
-    public bool WarpConnected =>
-        _warpStatus.Contains("Connected", StringComparison.OrdinalIgnoreCase) &&
-        !_warpStatus.Contains("Disconnected", StringComparison.OrdinalIgnoreCase);
-
-    public string WarpButtonText => WarpConnected ? "WARP ВКЛ" : "WARP";
-    public string WarpButtonTip => WarpConnected ? "Нажмите, чтобы отключить WARP" : "Нажмите, чтобы подключить WARP";
-
-    public async Task WarpToggleAsync()
-    {
-        await RefreshWarpAsync();
-        if (WarpConnected) await WarpDisconnectAsync();
-        else await WarpConnectAsync();
-    }
-
-    private bool _warpBusy;
-    public bool WarpEnabled => !_warpBusy;
-
-    public async Task RefreshWarpAsync()
-    {
-        try
-        {
-            if (!_warp.Installed) { WarpStatus = "Cloudflare WARP не установлен"; return; }
-            WarpStatus = "WARP: " + await _warp.StatusAsync();
-        }
-        catch { WarpStatus = "не удалось узнать состояние WARP"; }
-    }
-
-    public async Task WarpConnectAsync()
-    {
-        if (_warpBusy) return;
-        _warpBusy = true; OnPropertyChanged(nameof(WarpEnabled));
-        try
-        {
-            _warp.Log = LogAdd;
-            if (!_warp.Installed) { WarpStatus = "Cloudflare WARP не установлен"; return; }
-
-            // 1. регистрация: если клиент ещё не в сети Cloudflare, поднимаем обход только для WARP
-            if (await _warp.NeedsRegistrationAsync())
-            {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP не зарегистрирован: поднимаю обход для доменов Cloudflare.");
-                WarpStatus = "Регистрирую WARP: нужен временный обход…";
-                await _svc.StopAsync();
-                var bp = await _svc.StartWarpBypassAsync();
-                if (!bp)
-                {
-                    WarpStatus = "✖ Не удалось поднять обход для регистрации WARP. Смотрите журнал.";
-                    return;
-                }
-
-                var (regOk, regMsg) = await _warp.RegisterAsync();
-                if (!regOk)
-                {
-                    WarpStatus = "✖ " + regMsg + " Обход оставлен включённым — попробуйте ещё раз.";
-                    return;
-                }
-            }
-
-            // 2. подключение
-            var (ok, msg) = await _warp.ConnectAsync();
-            if (!ok) { WarpStatus = "✖ " + msg; return; }
-            WarpStatus = "WARP подключается… проверяю связь";
-            await Task.Delay(9000);
-
-            // 3. проверка связи: если интернета нет — откат, чтобы не оставить без сети
-            if (!await _warp.HasInternetAsync())
-            {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP: связь не прошла после подключения — отключаю автоматически.");
-                await _warp.DisconnectAsync();
-                WarpStatus = "✖ WARP не смог установить туннель на этом подключении — отключён автоматически. " +
-                             "Обход продолжает работать.";
-                return;
-            }
-
-            // 4. связь есть: останавливаем наш обход — два перехвата конфликтуют
-            if (State == DpiState.Running || State == DpiState.Starting)
-            {
-                LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP подключён: останавливаю обход (конфликт двух перехватов).");
-                await _svc.StopAsync();
-            }
-            WarpStatus = "✔ WARP подключён. Обход остановлен: они не могут работать одновременно.";
-            LogAdd($"[{DateTime.Now:HH:mm:ss}] WARP работает, обход остановлен.");
-        }
-        catch (Exception ex) { WarpStatus = "Ошибка WARP: " + ex.Message; }
-        finally { _warpBusy = false; OnPropertyChanged(nameof(WarpEnabled)); }
-    }
-
-    public async Task WarpDisconnectAsync()
-    {
-        if (_warpBusy) return;
-        _warpBusy = true; OnPropertyChanged(nameof(WarpEnabled));
-        try
-        {
-            _warp.Log = LogAdd;
-            var (ok, msg) = await _warp.DisconnectAsync();
-            WarpStatus = (ok ? "✔ " : "✖ ") + msg + " Включите обход кнопкой «Подключение».";
-            await Task.Delay(1200);
-            await RefreshWarpAsync();
-        }
-        finally { _warpBusy = false; OnPropertyChanged(nameof(WarpEnabled)); }
-    }
 
     /// <summary>Каскадный обход: разные правила для разных классов трафика.</summary>
     private bool _cascadeEnabled = true;
